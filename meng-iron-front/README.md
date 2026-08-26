@@ -1,6 +1,6 @@
 # MENG: IRON FRONT
 
-`MENG: IRON FRONT` 是一个使用 Python 与 `pygame-ce` 开发的 2D 俯视角科幻坦克游戏。本版本为 **Stage 1 — Core Framework**，包含主菜单、状态系统、原型战场、玩家移动、鼠标瞄准、暂停菜单和 Debug HUD。
+`MENG: IRON FRONT` 是一个使用 Python 与 `pygame-ce` 开发的 2D 俯视角科幻坦克游戏。当前完成 **Stage 2 — Player Combat & Weapon System**：在 Stage 1 框架上加入 MENG-01 主炮、对象池炮弹和完整射击反馈。
 
 ## 环境要求
 
@@ -31,6 +31,7 @@ python main.py
 
 - `WASD` / 方向键：移动
 - 鼠标：瞄准炮塔
+- 鼠标左键：单击或按住连续射击
 - `ESC`：暂停 / 恢复
 - `F3`：显示 / 隐藏 Debug HUD
 - 主菜单：START MISSION / SETTINGS / EXIT
@@ -43,4 +44,21 @@ python main.py
 
 ```bash
 python -m tests.smoke_test
+```
+
+## Stage 2 功能
+
+- 独立 Weapon 与稳定射速冷却
+- 128 发固定容量 Projectile Pool
+- 炮口坐标生成的蓝紫等离子炮弹
+- 短能量尾迹、枪口闪光和炮管后坐
+- 独立 Camera render offset 与轻微屏幕震动
+- 暂停冻结战斗模拟，重新开始清空所有战斗状态
+- F3 HUD 显示炮弹数、池容量、冷却和炮塔角度
+- 无外部素材时继续使用程序绘制的 MENG-01
+
+Stage 2 自动测试：
+
+```bash
+python -m tests.test_stage2
 ```

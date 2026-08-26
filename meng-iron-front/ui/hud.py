@@ -16,8 +16,18 @@ class Hud:
         surface.blit(label, (arena.left, 42))
         surface.blit(pilot, (arena.right - pilot.get_width(), 47))
 
-    def draw_debug(self, surface: pygame.Surface, fps: float, state: str, player_position: pygame.Vector2) -> None:
-        panel = pygame.Rect(62, 118, 230, 112)
+    def draw_debug(
+        self,
+        surface: pygame.Surface,
+        fps: float,
+        state: str,
+        player_position: pygame.Vector2,
+        active_projectiles: int,
+        projectile_pool_size: int,
+        weapon_cooldown: float,
+        turret_angle: float,
+    ) -> None:
+        panel = pygame.Rect(62, 118, 260, 205)
         pygame.draw.rect(surface, (8, 13, 28), panel)
         pygame.draw.rect(surface, COLOR_GRID, panel, 1)
         lines = [
@@ -25,6 +35,10 @@ class Hud:
             f"STATE: {state}",
             f"PLAYER X: {player_position.x:7.1f}",
             f"PLAYER Y: {player_position.y:7.1f}",
+            f"ACTIVE PROJECTILES: {active_projectiles}",
+            f"PROJECTILE POOL: {projectile_pool_size}",
+            f"WEAPON COOLDOWN: {weapon_cooldown:0.3f}",
+            f"TURRET ANGLE: {turret_angle:7.1f}",
         ]
         for index, line in enumerate(lines):
             text = self.small_font.render(line, True, COLOR_MUTED)

@@ -4,7 +4,14 @@ import math
 
 import pygame
 
-from game.settings import COLOR_ACCENT, COLOR_PRIMARY, PLAYER_SPEED
+from game.settings import (
+    COLOR_ACCENT,
+    COLOR_PRIMARY,
+    PLAYER_MUZZLE_OFFSET,
+    PLAYER_RECOIL_DISTANCE,
+    PLAYER_RECOIL_RECOVERY,
+    PLAYER_SPEED,
+)
 
 
 class Player:
@@ -13,11 +20,13 @@ class Player:
         self.body_angle = -90.0
         self.turret_angle = -90.0
         self.radius = 27
+        self.recoil = 0.0
 
     def reset(self, position: tuple[float, float]) -> None:
         self.position.update(position)
         self.body_angle = -90.0
         self.turret_angle = -90.0
+        self.recoil = 0.0
 
     def update(
         self,
@@ -36,6 +45,17 @@ class Player:
         aim = aim_position - self.position
         if aim.length_squared() > 0:
             self.turret_angle = math.degrees(math.atan2(aim.y, aim.x))
+
+        self.recoil = max(0.0, self.recoil - PLAYER_RECOIL_RECOVERY * dt)
+
+    def turret_direction(self) -> pygame.Vector2:
+        return pygame.Vector2(1, 0).rotate(self.turret_angle)
+
+    def muzzle_position(self) -> pygame.Vector2:
+        return self.position + self.turret_direction() * (PLAYER_MUZZLE_OFFSET - self.recoil)
+
+    def apply_recoil(self) -> None:
+        self.recoil = PLAYER_RECOIL_DISTANCE
 
     @staticmethod
     def _rotated_points(
@@ -57,8 +77,9 @@ class Player:
             track_center = center + side * offset
             pygame.draw.line(surface, (91, 104, 145), track_center - forward * 22, track_center + forward * 22, 7)
 
-        barrel_direction = pygame.Vector2(1, 0).rotate(self.turret_angle)
-        pygame.draw.line(surface, (184, 193, 255), center, center + barrel_direction * 42, 9)
+        barrel_direction = self.turret_direction()
+        barrel_end = center + barrel_direction * (42 - self.recoil)
+        pygame.draw.line(surface, (184, 193, 255), center, barrel_end, 9)
         pygame.draw.circle(surface, COLOR_ACCENT, center, 17)
         pygame.draw.circle(surface, (210, 215, 255), center, 17, 2)
-        pygame.draw.circle(surface, (236, 240, 255), center + barrel_direction * 43, 5)
+        pygame.draw.circle(surface, (236, 240, 255), barrel_end + barrel_direction, 5)

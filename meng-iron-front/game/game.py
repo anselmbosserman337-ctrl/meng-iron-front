@@ -13,12 +13,14 @@ from game.settings import (
     COLOR_GRID,
     COLOR_PRIMARY,
     FPS,
+    PROJECTILE_BOUNDS_PADDING,
     SCREEN_HEIGHT,
     SCREEN_WIDTH,
     TITLE,
 )
 from game.state_manager import StateManager
 from input.input_manager import InputManager
+from systems.combat_system import CombatSystem
 from ui.hud import Hud
 from ui.main_menu import MainMenu
 from ui.pause_menu import PauseMenu
@@ -30,6 +32,7 @@ class Game:
         pygame.display.set_caption(TITLE)
         self.window = pygame.display.set_mode((SCREEN_WIDTH, SCREEN_HEIGHT), pygame.RESIZABLE)
         self.logical_surface = pygame.Surface((SCREEN_WIDTH, SCREEN_HEIGHT))
+        self.world_surface = pygame.Surface((SCREEN_WIDTH, SCREEN_HEIGHT))
         self.clock = pygame.time.Clock()
         self.running = True
         self.debug_visible = True
@@ -37,6 +40,8 @@ class Game:
         self.input = InputManager()
         self.arena = pygame.Rect(ARENA_RECT)
         self.player = Player(self.arena.center)
+        self.projectile_bounds = self.arena.inflate(PROJECTILE_BOUNDS_PADDING * 2, PROJECTILE_BOUNDS_PADDING * 2)
+        self.combat = CombatSystem(self.projectile_bounds)
         self.hud = Hud()
         self.particles = AmbientParticles()
         self.main_menu = MainMenu(self.start_mission, self.shutdown)
@@ -81,6 +86,7 @@ class Game:
             self.main_menu.update(dt, mouse_position)
         elif self.state.current is GameState.PLAYING:
             self.player.update(dt, self.input.movement_vector(), self.input.mouse_position, self.arena)
+            self.combat.update(dt, self.input.firing(), self.player)
         elif self.state.current is GameState.PAUSED:
             self.pause_menu.update(dt, mouse_position)
 
@@ -90,25 +96,37 @@ class Game:
             self.particles.draw(self.logical_surface)
             self.main_menu.draw(self.logical_surface)
         else:
-            self.draw_arena()
+            self.draw_arena_world()
+            camera_offset = self.combat.camera.offset
+            self.logical_surface.blit(self.world_surface, (round(camera_offset.x), round(camera_offset.y)))
+            self.hud.draw_arena_labels(self.logical_surface, self.arena)
+            if self.debug_visible:
+                self.hud.draw_debug(
+                    self.logical_surface,
+                    self.clock.get_fps(),
+                    self.state.current.name,
+                    self.player.position,
+                    self.combat.projectiles.active_count,
+                    self.combat.projectiles.size,
+                    self.combat.weapon.cooldown,
+                    self.player.turret_angle,
+                )
             if self.state.current is GameState.PAUSED:
                 self.pause_menu.draw(self.logical_surface)
 
         self.present_scaled()
 
-    def draw_arena(self) -> None:
-        self.hud.draw_arena_labels(self.logical_surface, self.arena)
-        pygame.draw.rect(self.logical_surface, (8, 13, 25), self.arena)
+    def draw_arena_world(self) -> None:
+        self.world_surface.fill(COLOR_BG)
+        pygame.draw.rect(self.world_surface, (8, 13, 25), self.arena)
         for x_pos in range(self.arena.left, self.arena.right, 48):
-            pygame.draw.line(self.logical_surface, COLOR_GRID, (x_pos, self.arena.top), (x_pos, self.arena.bottom))
+            pygame.draw.line(self.world_surface, COLOR_GRID, (x_pos, self.arena.top), (x_pos, self.arena.bottom))
         for y_pos in range(self.arena.top, self.arena.bottom, 48):
-            pygame.draw.line(self.logical_surface, COLOR_GRID, (self.arena.left, y_pos), (self.arena.right, y_pos))
-        pygame.draw.rect(self.logical_surface, (76, 89, 129), self.arena, 10)
-        pygame.draw.rect(self.logical_surface, COLOR_PRIMARY, self.arena, 2)
-        self.player.draw(self.logical_surface)
-
-        if self.debug_visible:
-            self.hud.draw_debug(self.logical_surface, self.clock.get_fps(), self.state.current.name, self.player.position)
+            pygame.draw.line(self.world_surface, COLOR_GRID, (self.arena.left, y_pos), (self.arena.right, y_pos))
+        pygame.draw.rect(self.world_surface, (76, 89, 129), self.arena, 10)
+        pygame.draw.rect(self.world_surface, COLOR_PRIMARY, self.arena, 2)
+        self.player.draw(self.world_surface)
+        self.combat.draw(self.world_surface)
 
     def present_scaled(self) -> None:
         window_width, window_height = self.window.get_size()
@@ -131,13 +149,18 @@ class Game:
 
     def start_mission(self) -> None:
         self.player.reset(self.arena.center)
+        self.reset_combat()
         self.state.change(GameState.PLAYING)
 
     def resume_mission(self) -> None:
         self.state.change(GameState.PLAYING)
 
     def return_to_menu(self) -> None:
+        self.reset_combat()
         self.state.change(GameState.MAIN_MENU)
+
+    def reset_combat(self) -> None:
+        self.combat.reset()
 
     def shutdown(self) -> None:
         self.running = False

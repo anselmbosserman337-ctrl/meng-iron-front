@@ -7,6 +7,7 @@ class InputManager:
     def __init__(self) -> None:
         self.mouse_position = pygame.Vector2()
         self.touch_move = pygame.Vector2()
+        self.touch_fire = False
 
     def update_pointer(self, logical_position: tuple[float, float]) -> None:
         self.mouse_position.update(logical_position)
@@ -23,3 +24,10 @@ class InputManager:
     def set_touch_movement(self, direction: pygame.Vector2) -> None:
         """Reserved for a later virtual joystick implementation."""
         self.touch_move = direction.copy()
+
+    def firing(self) -> bool:
+        return bool(pygame.mouse.get_pressed(num_buttons=3)[0]) or self.touch_fire
+
+    def set_touch_fire(self, active: bool) -> None:
+        """Reserved for a later mobile fire button."""
+        self.touch_fire = active
