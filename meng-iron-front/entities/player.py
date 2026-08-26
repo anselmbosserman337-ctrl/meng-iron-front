@@ -7,6 +7,9 @@ import pygame
 from game.settings import (
     COLOR_ACCENT,
     COLOR_PRIMARY,
+    PLAYER_HIT_FLASH_DURATION,
+    PLAYER_INVULN_DURATION,
+    PLAYER_MAX_HP,
     PLAYER_MUZZLE_OFFSET,
     PLAYER_RECOIL_DISTANCE,
     PLAYER_RECOIL_RECOVERY,
@@ -21,12 +24,24 @@ class Player:
         self.turret_angle = -90.0
         self.radius = 27
         self.recoil = 0.0
+        self.max_hp = PLAYER_MAX_HP
+        self.hp = PLAYER_MAX_HP
+        self.alive = True
+        self.invulnerability_timer = 0.0
+        self.hit_flash_timer = 0.0
+        self.damage_taken = 0.0
 
     def reset(self, position: tuple[float, float]) -> None:
         self.position.update(position)
         self.body_angle = -90.0
         self.turret_angle = -90.0
         self.recoil = 0.0
+        self.max_hp = PLAYER_MAX_HP
+        self.hp = PLAYER_MAX_HP
+        self.alive = True
+        self.invulnerability_timer = 0.0
+        self.hit_flash_timer = 0.0
+        self.damage_taken = 0.0
 
     def update(
         self,
@@ -47,6 +62,23 @@ class Player:
             self.turret_angle = math.degrees(math.atan2(aim.y, aim.x))
 
         self.recoil = max(0.0, self.recoil - PLAYER_RECOIL_RECOVERY * dt)
+        self.invulnerability_timer = max(0.0, self.invulnerability_timer - dt)
+        self.hit_flash_timer = max(0.0, self.hit_flash_timer - dt)
+
+    def take_damage(self, damage: float) -> bool:
+        if not self.alive or self.invulnerability_timer > 0:
+            return False
+        self.hp = max(0.0, self.hp - max(0.0, damage))
+        self.invulnerability_timer = PLAYER_INVULN_DURATION
+        self.hit_flash_timer = PLAYER_HIT_FLASH_DURATION
+        self.damage_taken += max(0.0, damage)
+        if self.hp <= 0:
+            self.alive = False
+        return True
+
+    @property
+    def invulnerable(self) -> bool:
+        return self.invulnerability_timer > 0
 
     def turret_direction(self) -> pygame.Vector2:
         return pygame.Vector2(1, 0).rotate(self.turret_angle)
@@ -66,7 +98,11 @@ class Player:
         return [center + pygame.Vector2(point).rotate(angle) for point in points]
 
     def draw(self, surface: pygame.Surface) -> None:
+        if not self.alive:
+            return
         center = self.position
+        if self.invulnerable:
+            self._draw_invuln_glow(surface)
         body = self._rotated_points(center, [(-28, -20), (28, -20), (33, 0), (28, 20), (-28, 20), (-33, 0)], self.body_angle)
         pygame.draw.polygon(surface, (20, 27, 53), body)
         pygame.draw.polygon(surface, COLOR_PRIMARY, body, 3)
@@ -83,3 +119,16 @@ class Player:
         pygame.draw.circle(surface, COLOR_ACCENT, center, 17)
         pygame.draw.circle(surface, (210, 215, 255), center, 17, 2)
         pygame.draw.circle(surface, (236, 240, 255), barrel_end + barrel_direction, 5)
+
+        if self.hit_flash_timer > 0:
+            progress = self.hit_flash_timer / PLAYER_HIT_FLASH_DURATION
+            tint = pygame.Surface((self.radius * 2 + 24, self.radius * 2 + 24), pygame.SRCALPHA)
+            center_tint = (tint.get_width() // 2, tint.get_height() // 2)
+            pygame.draw.circle(tint, (255, 196, 205, int(120 * progress)), center_tint, self.radius + 6)
+            surface.blit(tint, (round(self.position.x - center_tint[0]), round(self.position.y - center_tint[1])))
+
+    def _draw_invuln_glow(self, surface: pygame.Surface) -> None:
+        glow = pygame.Surface((self.radius * 2 + 40, self.radius * 2 + 40), pygame.SRCALPHA)
+        center_glow = (glow.get_width() // 2, glow.get_height() // 2)
+        pygame.draw.circle(glow, (255, 250, 235, 70), center_glow, self.radius + 10)
+        surface.blit(glow, (round(self.position.x - center_glow[0]), round(self.position.y - center_glow[1])))

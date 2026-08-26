@@ -3,7 +3,17 @@
 import pygame
 
 from entities.enemy import EnemyType
-from game.settings import COLOR_GRID, COLOR_MUTED, COLOR_PRIMARY, COLOR_TEXT
+from game.settings import (
+    COLOR_GRID,
+    COLOR_HP_BACKGROUND,
+    COLOR_HP_FILL,
+    COLOR_HP_LOW,
+    COLOR_INK_BROWN,
+    COLOR_MUTED,
+    COLOR_PRIMARY,
+    COLOR_STICKER_WHITE,
+    COLOR_TEXT,
+)
 
 
 class Hud:
@@ -18,6 +28,35 @@ class Hud:
         surface.blit(label, (arena.left, 42))
         surface.blit(pilot, (arena.right - pilot.get_width(), 47))
         surface.blit(score_text, score_text.get_rect(midtop=(arena.centerx, 42)))
+
+    def draw_hp_bar(self, surface: pygame.Surface, hp: float, max_hp: float, top_left: tuple[int, int]) -> None:
+        x, y = top_left
+        width = 244
+        height = 22
+        ratio = max(0.0, min(1.0, hp / max_hp)) if max_hp else 0.0
+        panel = pygame.Rect(x, y, width, height)
+        pygame.draw.rect(surface, COLOR_HP_BACKGROUND, panel, border_radius=11)
+        pygame.draw.rect(surface, COLOR_STICKER_WHITE, panel, 3, border_radius=11)
+        fill = panel.inflate(-6, -6)
+        fill.width = round((width - 12) * ratio)
+        fill_color = COLOR_HP_LOW if ratio <= 0.3 else COLOR_HP_FILL
+        if fill.width > 0:
+            pygame.draw.rect(surface, fill_color, fill, border_radius=8)
+        self._draw_heart(surface, x + 16, y + height // 2, 6)
+        label = self.font.render("HP", True, COLOR_INK_BROWN)
+        surface.blit(label, (x + 26, y - 20))
+        value = self.small_font.render(f"{int(hp):3d} / {int(max_hp):3d}", True, COLOR_TEXT)
+        surface.blit(value, (x + width - value.get_width(), y - 19))
+
+    @staticmethod
+    def _draw_heart(surface: pygame.Surface, cx: int, cy: int, size: int) -> None:
+        pygame.draw.circle(surface, (255, 138, 158), (cx - size // 2, cy - size // 3), size // 2)
+        pygame.draw.circle(surface, (255, 138, 158), (cx + size // 2, cy - size // 3), size // 2)
+        pygame.draw.polygon(
+            surface,
+            (255, 138, 158),
+            [(cx - size, cy), (cx + size, cy), (cx, cy + size + 1)],
+        )
 
     def draw_debug(
         self,
@@ -34,8 +73,14 @@ class Hud:
         spawn_cooldown: float = 0.0,
         enemy_counts: dict[EnemyType, int] | None = None,
         collision_checks: int = 0,
+        player_hp: float = 0.0,
+        player_invuln: bool = False,
+        active_enemy_projectiles: int = 0,
+        enemy_shots_fired: int = 0,
+        player_damage_taken: float = 0.0,
+        contact_events: int = 0,
     ) -> None:
-        panel = pygame.Rect(62, 118, 280, 340)
+        panel = pygame.Rect(62, 118, 300, 474)
         pygame.draw.rect(surface, (8, 13, 28), panel)
         pygame.draw.rect(surface, COLOR_GRID, panel, 1)
         counts = enemy_counts or {}
@@ -48,8 +93,14 @@ class Hud:
             f"PROJECTILE POOL: {projectile_pool_size}",
             f"WEAPON COOLDOWN: {weapon_cooldown:0.3f}",
             f"TURRET ANGLE: {turret_angle:7.1f}",
+            f"PLAYER HP: {player_hp:6.1f}",
+            f"PLAYER INVULN: {'YES' if player_invuln else 'NO'}",
             f"ACTIVE ENEMIES: {active_enemies}",
             f"ENEMY POOL: {enemy_pool_size}",
+            f"ENEMY PROJECTILES: {active_enemy_projectiles}",
+            f"ENEMY SHOTS FIRED: {enemy_shots_fired}",
+            f"PLAYER DMG TAKEN: {player_damage_taken:6.1f}",
+            f"CONTACT EVENTS: {contact_events}",
             f"SPAWN COOLDOWN: {spawn_cooldown:0.2f}",
             f"SCOUT: {counts.get(EnemyType.SCOUT, 0)}",
             f"STRIKER: {counts.get(EnemyType.STRIKER, 0)}",

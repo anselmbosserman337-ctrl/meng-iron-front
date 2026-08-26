@@ -45,7 +45,9 @@ class EnemyManager:
         player_radius: float,
         arena: pygame.Rect,
         spawn_enabled: bool = True,
-    ) -> None:
+        projectiles: ProjectilePool | None = None,
+        player_alive: bool = True,
+    ) -> int:
         if spawn_enabled:
             self.spawn_system.update(dt, player_position, arena, self.active_count, self.spawn)
 
@@ -54,6 +56,41 @@ class EnemyManager:
             enemy.update(dt, player_position, arena)
         self._separate(active, dt, arena)
         self._keep_away_from_player(active, player_position, player_radius, arena)
+
+        shots_fired = 0
+        if projectiles is not None and player_alive:
+            shots_fired = self._update_weapons(dt, player_position, projectiles)
+        return shots_fired
+
+    def _update_weapons(
+        self,
+        dt: float,
+        player_position: pygame.Vector2,
+        projectiles: ProjectilePool,
+    ) -> int:
+        shots_fired = 0
+        for enemy in self.active_enemies:
+            if enemy.weapon_cooldown > 0:
+                continue
+            distance = enemy.position.distance_to(player_position)
+            if distance > enemy.weapon_range or distance <= 0:
+                continue
+            direction = (player_position - enemy.position).normalize()
+            muzzle = enemy.position + direction * (enemy.radius + 8)
+            projectile = projectiles.acquire(
+                muzzle,
+                direction,
+                enemy.weapon_projectile_speed,
+                enemy.weapon_projectile_damage,
+                enemy.weapon_projectile_lifetime,
+                enemy.weapon_projectile_radius,
+                "ENEMY",
+            )
+            if projectile is None:
+                continue
+            enemy.weapon_cooldown = 1.0 / enemy.weapon_fire_rate
+            shots_fired += 1
+        return shots_fired
 
     def draw(self, surface: pygame.Surface) -> None:
         for enemy in self.pool.enemies:

@@ -51,7 +51,7 @@ class Explosion:
         self.radius = 0
         self.active = False
 
-    def reset(self, position: pygame.Vector2, enemy_type: EnemyType, radius: int) -> None:
+    def reset(self, position: pygame.Vector2, enemy_type: EnemyType | None = None, radius: int = 24) -> None:
         self.position.update(position)
         self.duration = 0.48 if enemy_type is EnemyType.HEAVY else 0.36
         self.remaining = self.duration
@@ -129,6 +129,9 @@ class CombatFeedback:
 
     def spawn_explosion(self, position: pygame.Vector2, enemy_type: EnemyType, radius: int) -> None:
         self._next(self.explosions).reset(position, enemy_type, radius)
+
+    def spawn_explosion_at(self, position: pygame.Vector2, radius: int) -> None:
+        self._next(self.explosions).reset(position, None, radius)
 
     def update(self, dt: float) -> None:
         for effect in self.hit_effects:

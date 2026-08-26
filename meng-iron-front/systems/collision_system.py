@@ -1,10 +1,11 @@
-"""Circle collision checks for player projectiles and enemies."""
+"""Circle collision checks for player projectiles, enemy projectiles, and contact."""
 
 from dataclasses import dataclass
 
 import pygame
 
 from entities.enemy import Enemy, EnemyType
+from entities.player import Player
 from entities.projectile import Projectile
 
 
@@ -18,9 +19,24 @@ class HitEvent:
     radius: int
 
 
+@dataclass(frozen=True)
+class PlayerHitEvent:
+    position: pygame.Vector2
+    damage: float
+
+
+@dataclass(frozen=True)
+class ContactEvent:
+    position: pygame.Vector2
+    damage: float
+    applied: bool
+
+
 class CollisionSystem:
     def __init__(self) -> None:
         self.checks_last_frame = 0
+        self.enemy_checks_last_frame = 0
+        self.contact_events_last_frame = 0
 
     def resolve_player_projectiles(
         self,
@@ -59,5 +75,59 @@ class CollisionSystem:
                 break
         return events
 
+    def resolve_enemy_projectiles(
+        self,
+        projectiles: list[Projectile],
+        player: Player,
+    ) -> list[PlayerHitEvent]:
+        self.enemy_checks_last_frame = 0
+        events: list[PlayerHitEvent] = []
+        if not player.alive:
+            return events
+        for projectile in projectiles:
+            if not projectile.active or projectile.owner != "ENEMY":
+                continue
+            self.enemy_checks_last_frame += 1
+            combined_radius = projectile.radius + player.radius
+            previous = projectile.trail[-1] if projectile.trail else projectile.position
+            travel = projectile.position - previous
+            if travel.length_squared():
+                fraction = max(
+                    0.0,
+                    min(1.0, (player.position - previous).dot(travel) / travel.length_squared()),
+                )
+                closest = previous + travel * fraction
+            else:
+                closest = projectile.position
+            if closest.distance_squared_to(player.position) > combined_radius * combined_radius:
+                continue
+            projectile.deactivate()
+            applied = player.take_damage(projectile.damage)
+            events.append(PlayerHitEvent(projectile.position.copy(), projectile.damage if applied else 0.0))
+        return events
+
+    def resolve_contact_damage(
+        self,
+        enemies: list[Enemy],
+        player: Player,
+    ) -> list[ContactEvent]:
+        self.contact_events_last_frame = 0
+        events: list[ContactEvent] = []
+        if not player.alive:
+            return events
+        for enemy in enemies:
+            if not enemy.active:
+                continue
+            self.contact_events_last_frame += 1
+            combined_radius = enemy.radius + player.radius
+            if enemy.position.distance_squared_to(player.position) > combined_radius * combined_radius:
+                continue
+            applied = player.take_damage(enemy.contact_damage)
+            events.append(ContactEvent(enemy.position.copy(), enemy.contact_damage, applied))
+        return events
+
     def reset(self) -> None:
         self.checks_last_frame = 0
+        self.enemy_checks_last_frame = 0
+        self.contact_events_last_frame = 0
+

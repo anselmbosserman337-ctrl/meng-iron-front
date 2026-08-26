@@ -18,18 +18,46 @@ from game.settings import (
     COLOR_STRIKER,
     ENEMY_DAMAGE_FLASH_DURATION,
     ENEMY_HP_BAR_DURATION,
+    HEAVY_CONTACT_DAMAGE,
     HEAVY_HP,
     HEAVY_RADIUS,
     HEAVY_SCORE,
     HEAVY_SPEED,
+    HEAVY_WEAPON_DAMAGE,
+    HEAVY_WEAPON_FIRE_RATE,
+    HEAVY_WEAPON_INITIAL_DELAY,
+    HEAVY_WEAPON_LIFETIME,
+    HEAVY_WEAPON_PREF_RANGE,
+    HEAVY_WEAPON_RADIUS,
+    HEAVY_WEAPON_RANGE,
+    HEAVY_WEAPON_SPEED,
+    HEAVY_WEAPON_CHARGE_DURATION,
+    SCOUT_CONTACT_DAMAGE,
     SCOUT_HP,
     SCOUT_RADIUS,
     SCOUT_SCORE,
     SCOUT_SPEED,
+    SCOUT_WEAPON_DAMAGE,
+    SCOUT_WEAPON_FIRE_RATE,
+    SCOUT_WEAPON_INITIAL_DELAY,
+    SCOUT_WEAPON_LIFETIME,
+    SCOUT_WEAPON_PREF_RANGE,
+    SCOUT_WEAPON_RADIUS,
+    SCOUT_WEAPON_RANGE,
+    SCOUT_WEAPON_SPEED,
+    STRIKER_CONTACT_DAMAGE,
     STRIKER_HP,
     STRIKER_RADIUS,
     STRIKER_SCORE,
     STRIKER_SPEED,
+    STRIKER_WEAPON_DAMAGE,
+    STRIKER_WEAPON_FIRE_RATE,
+    STRIKER_WEAPON_INITIAL_DELAY,
+    STRIKER_WEAPON_LIFETIME,
+    STRIKER_WEAPON_PREF_RANGE,
+    STRIKER_WEAPON_RADIUS,
+    STRIKER_WEAPON_RANGE,
+    STRIKER_WEAPON_SPEED,
 )
 
 
@@ -46,18 +74,66 @@ class EnemyConfig:
     radius: int
     score: int
     color: tuple[int, int, int]
+    weapon_fire_rate: float
+    weapon_projectile_speed: float
+    weapon_projectile_damage: float
+    weapon_projectile_radius: int
+    weapon_projectile_lifetime: float
+    weapon_range: float
+    weapon_preferred_range: float
+    weapon_initial_delay: float
+    contact_damage: float
 
 
 ENEMY_CONFIGS: dict[EnemyType, EnemyConfig] = {
-    EnemyType.SCOUT: EnemyConfig(SCOUT_HP, SCOUT_SPEED, SCOUT_RADIUS, SCOUT_SCORE, COLOR_SCOUT),
+    EnemyType.SCOUT: EnemyConfig(
+        SCOUT_HP,
+        SCOUT_SPEED,
+        SCOUT_RADIUS,
+        SCOUT_SCORE,
+        COLOR_SCOUT,
+        SCOUT_WEAPON_FIRE_RATE,
+        SCOUT_WEAPON_SPEED,
+        SCOUT_WEAPON_DAMAGE,
+        SCOUT_WEAPON_RADIUS,
+        SCOUT_WEAPON_LIFETIME,
+        SCOUT_WEAPON_RANGE,
+        SCOUT_WEAPON_PREF_RANGE,
+        SCOUT_WEAPON_INITIAL_DELAY,
+        SCOUT_CONTACT_DAMAGE,
+    ),
     EnemyType.STRIKER: EnemyConfig(
         STRIKER_HP,
         STRIKER_SPEED,
         STRIKER_RADIUS,
         STRIKER_SCORE,
         COLOR_STRIKER,
+        STRIKER_WEAPON_FIRE_RATE,
+        STRIKER_WEAPON_SPEED,
+        STRIKER_WEAPON_DAMAGE,
+        STRIKER_WEAPON_RADIUS,
+        STRIKER_WEAPON_LIFETIME,
+        STRIKER_WEAPON_RANGE,
+        STRIKER_WEAPON_PREF_RANGE,
+        STRIKER_WEAPON_INITIAL_DELAY,
+        STRIKER_CONTACT_DAMAGE,
     ),
-    EnemyType.HEAVY: EnemyConfig(HEAVY_HP, HEAVY_SPEED, HEAVY_RADIUS, HEAVY_SCORE, COLOR_HEAVY),
+    EnemyType.HEAVY: EnemyConfig(
+        HEAVY_HP,
+        HEAVY_SPEED,
+        HEAVY_RADIUS,
+        HEAVY_SCORE,
+        COLOR_HEAVY,
+        HEAVY_WEAPON_FIRE_RATE,
+        HEAVY_WEAPON_SPEED,
+        HEAVY_WEAPON_DAMAGE,
+        HEAVY_WEAPON_RADIUS,
+        HEAVY_WEAPON_LIFETIME,
+        HEAVY_WEAPON_RANGE,
+        HEAVY_WEAPON_PREF_RANGE,
+        HEAVY_WEAPON_INITIAL_DELAY,
+        HEAVY_CONTACT_DAMAGE,
+    ),
 }
 
 
@@ -77,6 +153,15 @@ class Enemy:
         self.damage_flash_timer = 0.0
         self.hp_bar_timer = 0.0
         self.ai_time = 0.0
+        self.weapon_cooldown = 0.0
+        self.weapon_fire_rate = 0.0
+        self.weapon_projectile_speed = 0.0
+        self.weapon_projectile_damage = 0.0
+        self.weapon_projectile_radius = 0
+        self.weapon_projectile_lifetime = 0.0
+        self.weapon_range = 0.0
+        self.weapon_preferred_range = 0.0
+        self.contact_damage = 0.0
 
     def reset(self, enemy_type: EnemyType, position: pygame.Vector2) -> None:
         config = ENEMY_CONFIGS[enemy_type]
@@ -93,6 +178,15 @@ class Enemy:
         self.damage_flash_timer = 0.0
         self.hp_bar_timer = 0.0
         self.ai_time = 0.0
+        self.weapon_fire_rate = config.weapon_fire_rate
+        self.weapon_projectile_speed = config.weapon_projectile_speed
+        self.weapon_projectile_damage = config.weapon_projectile_damage
+        self.weapon_projectile_radius = config.weapon_projectile_radius
+        self.weapon_projectile_lifetime = config.weapon_projectile_lifetime
+        self.weapon_range = config.weapon_range
+        self.weapon_preferred_range = config.weapon_preferred_range
+        self.contact_damage = config.contact_damage
+        self.weapon_cooldown = config.weapon_initial_delay
 
     def deactivate(self) -> None:
         self.active = False
@@ -115,12 +209,22 @@ class Enemy:
         if not self.active:
             return
         self.ai_time += dt
+        self.weapon_cooldown = max(0.0, self.weapon_cooldown - dt)
         to_player = player_position - self.position
-        desired = to_player.normalize() if to_player.length_squared() else pygame.Vector2()
+        distance = to_player.length()
+        desired = to_player.normalize() if distance else pygame.Vector2()
 
-        if self.enemy_type is EnemyType.STRIKER and desired.length_squared():
-            sway = math.sin(self.ai_time * 2.4 + self.pool_index * 0.73) * 0.34
-            desired = (desired + desired.rotate(90) * sway).normalize()
+        if self.enemy_type is EnemyType.SCOUT:
+            pass  # close-range harasser: drive straight at the player
+        elif self.enemy_type is EnemyType.STRIKER and distance:
+            # keep a preferred engagement distance: retreat when too close, close in when too far
+            if distance < self.weapon_preferred_range * 0.8:
+                desired = -desired
+            elif distance > self.weapon_preferred_range * 1.35:
+                desired = desired
+            else:
+                sway = math.sin(self.ai_time * 2.4 + self.pool_index * 0.73) * 0.5
+                desired = (desired + desired.rotate(90) * sway).normalize()
         elif self.enemy_type is EnemyType.HEAVY:
             turn_amount = min(1.0, dt * 1.45)
             desired = self.direction.lerp(desired, turn_amount)
@@ -184,6 +288,11 @@ class Enemy:
         pygame.draw.circle(surface, outline, center, max(8, self.radius // 2 + 2))
         pygame.draw.circle(surface, body_color, center, max(6, self.radius // 2))
         pygame.draw.circle(surface, COLOR_INK_BROWN, center, max(6, self.radius // 2), 2)
+
+        if self.enemy_type is EnemyType.HEAVY and 0 <= self.weapon_cooldown < HEAVY_WEAPON_CHARGE_DURATION:
+            charge = 1.0 - (self.weapon_cooldown / HEAVY_WEAPON_CHARGE_DURATION)
+            ring_radius = round(self.radius + 6 + charge * 12)
+            pygame.draw.circle(surface, (255, 176, 120), center, ring_radius, 3)
 
         if self.enemy_type is EnemyType.SCOUT:
             pygame.draw.circle(surface, (255, 229, 148), center, 4)

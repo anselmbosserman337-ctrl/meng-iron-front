@@ -13,6 +13,7 @@ from game.settings import (
     COLOR_GRID,
     COLOR_PRIMARY,
     FPS,
+    PLAYER_DEATH_DELAY,
     PROJECTILE_BOUNDS_PADDING,
     SCREEN_HEIGHT,
     SCREEN_WIDTH,
@@ -21,6 +22,7 @@ from game.settings import (
 from game.state_manager import StateManager
 from input.input_manager import InputManager
 from systems.combat_system import CombatSystem
+from ui.game_over_menu import GameOverMenu
 from ui.hud import Hud
 from ui.main_menu import MainMenu
 from ui.pause_menu import PauseMenu
@@ -36,6 +38,10 @@ class Game:
         self.clock = pygame.time.Clock()
         self.running = True
         self.debug_visible = True
+        self.death_timer = 0.0
+        self.final_score = 0
+        self.final_kills = 0
+        self.final_damage = 0
         self.state = StateManager()
         self.input = InputManager()
         self.arena = pygame.Rect(ARENA_RECT)
@@ -46,6 +52,7 @@ class Game:
         self.particles = AmbientParticles()
         self.main_menu = MainMenu(self.start_mission, self.shutdown)
         self.pause_menu = PauseMenu(self.resume_mission, self.return_to_menu)
+        self.game_over_menu = GameOverMenu(self.start_mission, self.return_to_menu)
 
     async def run(self) -> None:
         try:
@@ -76,6 +83,8 @@ class Game:
                     self.main_menu.handle_click(mouse_position)
                 elif self.state.current is GameState.PAUSED:
                     self.pause_menu.handle_click(mouse_position)
+                elif self.state.current is GameState.GAME_OVER:
+                    self.game_over_menu.handle_click(mouse_position)
 
     def update(self, dt: float) -> None:
         mouse_position = pygame.Vector2(self.window_to_logical(pygame.mouse.get_pos()))
@@ -85,10 +94,20 @@ class Game:
         if self.state.current is GameState.MAIN_MENU:
             self.main_menu.update(dt, mouse_position)
         elif self.state.current is GameState.PLAYING:
-            self.player.update(dt, self.input.movement_vector(), self.input.mouse_position, self.arena)
-            self.combat.update(dt, self.input.firing(), self.player)
+            if self.player.alive:
+                self.player.update(dt, self.input.movement_vector(), self.input.mouse_position, self.arena)
+                self.combat.update(dt, self.input.firing(), self.player)
+                if not self.player.alive:
+                    self.death_timer = 0.0
+            else:
+                self.death_timer += dt
+                self.combat.update_post_death(dt, self.player)
+                if self.death_timer >= PLAYER_DEATH_DELAY:
+                    self._enter_game_over()
         elif self.state.current is GameState.PAUSED:
             self.pause_menu.update(dt, mouse_position)
+        elif self.state.current is GameState.GAME_OVER:
+            self.game_over_menu.update(dt, mouse_position)
 
     def render(self) -> None:
         self.logical_surface.fill(COLOR_BG)
@@ -105,8 +124,20 @@ class Game:
                 self.combat.score.score,
                 self.combat.score.kills,
             )
-            if self.debug_visible:
+            if self.state.current is GameState.PLAYING or self.state.current is GameState.PAUSED:
+                self.hud.draw_hp_bar(self.logical_surface, self.player.hp, self.player.max_hp, (self.arena.left, 78))
+            if self.state.current is GameState.GAME_OVER:
+                self.game_over_menu.draw(
+                    self.logical_surface,
+                    self.final_score,
+                    self.final_kills,
+                    self.final_damage,
+                )
+            elif self.debug_visible:
                 enemy_counts = self.combat.enemies.counts()
+                active_enemy_projectiles = sum(
+                    1 for projectile in self.combat.projectiles.projectiles if projectile.active and projectile.owner == "ENEMY"
+                )
                 self.hud.draw_debug(
                     self.logical_surface,
                     self.clock.get_fps(),
@@ -121,6 +152,12 @@ class Game:
                     self.combat.enemies.spawn_system.cooldown,
                     enemy_counts,
                     self.combat.collisions.checks_last_frame,
+                    self.player.hp,
+                    self.player.invulnerable,
+                    active_enemy_projectiles,
+                    self.combat.enemy_shots_fired,
+                    round(self.player.damage_taken),
+                    self.combat.contact_events_last_frame,
                 )
             if self.state.current is GameState.PAUSED:
                 self.pause_menu.draw(self.logical_surface)
@@ -162,6 +199,7 @@ class Game:
     def start_mission(self) -> None:
         self.player.reset(self.arena.center)
         self.reset_combat()
+        self.death_timer = 0.0
         self.state.change(GameState.PLAYING)
 
     def resume_mission(self) -> None:
@@ -169,7 +207,14 @@ class Game:
 
     def return_to_menu(self) -> None:
         self.reset_combat()
+        self.death_timer = 0.0
         self.state.change(GameState.MAIN_MENU)
+
+    def _enter_game_over(self) -> None:
+        self.final_score = self.combat.score.score
+        self.final_kills = self.combat.score.kills
+        self.final_damage = round(self.player.damage_taken)
+        self.state.change(GameState.GAME_OVER)
 
     def reset_combat(self) -> None:
         self.combat.reset()

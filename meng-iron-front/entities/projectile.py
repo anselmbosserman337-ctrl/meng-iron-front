@@ -56,6 +56,9 @@ class Projectile:
     def draw(self, surface: pygame.Surface) -> None:
         if not self.active:
             return
+        if self.owner == "ENEMY":
+            self._draw_enemy(surface)
+            return
         trail_count = len(self.trail)
         for index, trail_position in enumerate(self.trail):
             intensity = (index + 1) / max(1, trail_count)
@@ -65,4 +68,16 @@ class Projectile:
         pygame.draw.circle(surface, (72, 83, 210), self.position, self.radius + 5)
         pygame.draw.circle(surface, (116, 102, 255), self.position, self.radius + 2)
         pygame.draw.circle(surface, (225, 240, 255), self.position, self.radius)
+        pygame.draw.circle(surface, (255, 255, 255), self.position, max(1, self.radius // 2))
+
+    def _draw_enemy(self, surface: pygame.Surface) -> None:
+        trail_count = len(self.trail)
+        for index, trail_position in enumerate(self.trail):
+            intensity = (index + 1) / max(1, trail_count)
+            radius = max(1, int(self.radius * intensity * 0.8))
+            color = (int(255 - 40 * intensity), int(190 - 40 * intensity), int(170 - 50 * intensity))
+            pygame.draw.circle(surface, color, trail_position, radius)
+        pygame.draw.circle(surface, (255, 145, 120), self.position, self.radius + 5)
+        pygame.draw.circle(surface, (255, 196, 170), self.position, self.radius + 2)
+        pygame.draw.circle(surface, (255, 248, 220), self.position, self.radius)
         pygame.draw.circle(surface, (255, 255, 255), self.position, max(1, self.radius // 2))
