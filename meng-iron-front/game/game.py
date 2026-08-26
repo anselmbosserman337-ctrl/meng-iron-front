@@ -41,7 +41,7 @@ class Game:
         self.arena = pygame.Rect(ARENA_RECT)
         self.player = Player(self.arena.center)
         self.projectile_bounds = self.arena.inflate(PROJECTILE_BOUNDS_PADDING * 2, PROJECTILE_BOUNDS_PADDING * 2)
-        self.combat = CombatSystem(self.projectile_bounds)
+        self.combat = CombatSystem(self.projectile_bounds, self.arena)
         self.hud = Hud()
         self.particles = AmbientParticles()
         self.main_menu = MainMenu(self.start_mission, self.shutdown)
@@ -99,8 +99,14 @@ class Game:
             self.draw_arena_world()
             camera_offset = self.combat.camera.offset
             self.logical_surface.blit(self.world_surface, (round(camera_offset.x), round(camera_offset.y)))
-            self.hud.draw_arena_labels(self.logical_surface, self.arena)
+            self.hud.draw_arena_labels(
+                self.logical_surface,
+                self.arena,
+                self.combat.score.score,
+                self.combat.score.kills,
+            )
             if self.debug_visible:
+                enemy_counts = self.combat.enemies.counts()
                 self.hud.draw_debug(
                     self.logical_surface,
                     self.clock.get_fps(),
@@ -110,6 +116,11 @@ class Game:
                     self.combat.projectiles.size,
                     self.combat.weapon.cooldown,
                     self.player.turret_angle,
+                    self.combat.enemies.active_count,
+                    self.combat.enemies.pool.size,
+                    self.combat.enemies.spawn_system.cooldown,
+                    enemy_counts,
+                    self.combat.collisions.checks_last_frame,
                 )
             if self.state.current is GameState.PAUSED:
                 self.pause_menu.draw(self.logical_surface)
@@ -125,6 +136,7 @@ class Game:
             pygame.draw.line(self.world_surface, COLOR_GRID, (self.arena.left, y_pos), (self.arena.right, y_pos))
         pygame.draw.rect(self.world_surface, (76, 89, 129), self.arena, 10)
         pygame.draw.rect(self.world_surface, COLOR_PRIMARY, self.arena, 2)
+        self.combat.draw_enemies(self.world_surface)
         self.player.draw(self.world_surface)
         self.combat.draw(self.world_surface)
 

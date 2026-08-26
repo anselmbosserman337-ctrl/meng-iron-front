@@ -1,12 +1,16 @@
-"""Stage 2 player-combat coordinator."""
+"""Player combat coordinator extended with the Stage 3 enemy pipeline."""
 
 import pygame
 
 from effects.muzzle_flash import MuzzleFlashPool
+from effects.combat_feedback import CombatFeedback
+from entities.enemy import EnemyType
 from entities.player import Player
 from game.settings import (
+    ENEMY_DEATH_SHAKE_DURATION,
     FIRE_SHAKE_DURATION,
     FIRE_SHAKE_STRENGTH,
+    HEAVY_DEATH_SHAKE,
     MUZZLE_FLASH_DURATION,
     MUZZLE_FLASH_POOL_SIZE,
     PLAYER_MUZZLE_OFFSET,
@@ -16,15 +20,21 @@ from game.settings import (
     PLAYER_PROJECTILE_SPEED,
     PLAYER_WEAPON_FIRE_RATE,
     PROJECTILE_POOL_SIZE,
+    SCOUT_DEATH_SHAKE,
+    STRIKER_DEATH_SHAKE,
 )
 from systems.camera import Camera
+from systems.collision_system import CollisionSystem
+from systems.enemy_manager import EnemyManager
 from systems.projectile_pool import ProjectilePool
+from systems.score_system import ScoreSystem
 from systems.weapon import Weapon
 
 
 class CombatSystem:
-    def __init__(self, projectile_bounds: pygame.Rect) -> None:
+    def __init__(self, projectile_bounds: pygame.Rect, arena: pygame.Rect | None = None) -> None:
         self.projectile_bounds = projectile_bounds.copy()
+        self.arena = arena.copy() if arena is not None else projectile_bounds.copy()
         self.projectiles = ProjectilePool(PROJECTILE_POOL_SIZE)
         self.weapon = Weapon(
             PLAYER_WEAPON_FIRE_RATE,
@@ -36,6 +46,10 @@ class CombatSystem:
         )
         self.muzzle_flashes = MuzzleFlashPool(MUZZLE_FLASH_POOL_SIZE)
         self.camera = Camera()
+        self.enemies = EnemyManager()
+        self.collisions = CollisionSystem()
+        self.score = ScoreSystem()
+        self.feedback = CombatFeedback()
 
     def update(self, dt: float, trigger_active: bool, player: Player) -> bool:
         self.weapon.update(dt)
@@ -52,16 +66,41 @@ class CombatSystem:
             self.muzzle_flashes.spawn(muzzle_position, turret_direction, MUZZLE_FLASH_DURATION)
             self.camera.add_shake(FIRE_SHAKE_STRENGTH, FIRE_SHAKE_DURATION)
         self.projectiles.update(dt, self.projectile_bounds)
+        self.enemies.update(dt, player.position, player.radius, self.arena)
+        events = self.collisions.resolve_player_projectiles(
+            self.projectiles.projectiles,
+            self.enemies.pool.enemies,
+        )
+        for event in events:
+            self.feedback.spawn_hit(event.position, event.damage)
+            if event.killed:
+                self.score.register_kill(event.score_value)
+                self.feedback.spawn_explosion(event.position, event.enemy_type, event.radius)
+                shake_strength = {
+                    EnemyType.SCOUT: SCOUT_DEATH_SHAKE,
+                    EnemyType.STRIKER: STRIKER_DEATH_SHAKE,
+                    EnemyType.HEAVY: HEAVY_DEATH_SHAKE,
+                }[event.enemy_type]
+                self.camera.add_shake(shake_strength, ENEMY_DEATH_SHAKE_DURATION)
         self.muzzle_flashes.update(dt)
+        self.feedback.update(dt)
         self.camera.update(dt)
         return fired
+
+    def draw_enemies(self, surface: pygame.Surface) -> None:
+        self.enemies.draw(surface)
 
     def draw(self, surface: pygame.Surface) -> None:
         self.projectiles.draw(surface)
         self.muzzle_flashes.draw(surface)
+        self.feedback.draw(surface)
 
     def reset(self) -> None:
         self.weapon.reset()
         self.projectiles.reset()
         self.muzzle_flashes.reset()
         self.camera.reset()
+        self.enemies.reset()
+        self.collisions.reset()
+        self.score.reset()
+        self.feedback.reset()
