@@ -133,6 +133,10 @@ class CombatFeedback:
     def spawn_explosion_at(self, position: pygame.Vector2, radius: int) -> None:
         self._next(self.explosions).reset(position, None, radius)
 
+    def spawn_pickup(self, position: pygame.Vector2) -> None:
+        """Light star-burst when an Energy Star is collected (no camera shake)."""
+        self._next(self.hit_effects).reset(position)
+
     def update(self, dt: float) -> None:
         for effect in self.hit_effects:
             if effect.active:

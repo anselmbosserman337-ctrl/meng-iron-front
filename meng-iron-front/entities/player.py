@@ -30,6 +30,9 @@ class Player:
         self.invulnerability_timer = 0.0
         self.hit_flash_timer = 0.0
         self.damage_taken = 0.0
+        self.damage_reduction = 0.0
+        self.move_speed_mult = 1.0
+        self.magnet_range_mult = 1.0
 
     def reset(self, position: tuple[float, float]) -> None:
         self.position.update(position)
@@ -42,6 +45,9 @@ class Player:
         self.invulnerability_timer = 0.0
         self.hit_flash_timer = 0.0
         self.damage_taken = 0.0
+        self.damage_reduction = 0.0
+        self.move_speed_mult = 1.0
+        self.magnet_range_mult = 1.0
 
     def update(
         self,
@@ -51,7 +57,7 @@ class Player:
         arena: pygame.Rect,
     ) -> None:
         if movement.length_squared() > 0:
-            self.position += movement * PLAYER_SPEED * dt
+            self.position += movement * (PLAYER_SPEED * self.move_speed_mult) * dt
             self.body_angle = math.degrees(math.atan2(movement.y, movement.x))
 
         self.position.x = max(arena.left + self.radius, min(arena.right - self.radius, self.position.x))
@@ -68,10 +74,11 @@ class Player:
     def take_damage(self, damage: float) -> bool:
         if not self.alive or self.invulnerability_timer > 0:
             return False
-        self.hp = max(0.0, self.hp - max(0.0, damage))
+        reduced = max(0.0, damage * (1.0 - self.damage_reduction))
+        self.hp = max(0.0, self.hp - reduced)
         self.invulnerability_timer = PLAYER_INVULN_DURATION
         self.hit_flash_timer = PLAYER_HIT_FLASH_DURATION
-        self.damage_taken += max(0.0, damage)
+        self.damage_taken += reduced
         if self.hp <= 0:
             self.alive = False
         return True

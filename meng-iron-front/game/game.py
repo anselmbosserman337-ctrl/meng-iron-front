@@ -22,10 +22,12 @@ from game.settings import (
 from game.state_manager import StateManager
 from input.input_manager import InputManager
 from systems.combat_system import CombatSystem
+from systems.progression import UpgradeType
 from ui.game_over_menu import GameOverMenu
 from ui.hud import Hud
 from ui.main_menu import MainMenu
 from ui.pause_menu import PauseMenu
+from ui.upgrade_menu import UpgradeMenu
 
 
 class Game:
@@ -47,12 +49,13 @@ class Game:
         self.arena = pygame.Rect(ARENA_RECT)
         self.player = Player(self.arena.center)
         self.projectile_bounds = self.arena.inflate(PROJECTILE_BOUNDS_PADDING * 2, PROJECTILE_BOUNDS_PADDING * 2)
-        self.combat = CombatSystem(self.projectile_bounds, self.arena)
+        self.combat = CombatSystem(self.projectile_bounds, self.arena, self.player)
         self.hud = Hud()
         self.particles = AmbientParticles()
         self.main_menu = MainMenu(self.start_mission, self.shutdown)
         self.pause_menu = PauseMenu(self.resume_mission, self.return_to_menu)
         self.game_over_menu = GameOverMenu(self.start_mission, self.return_to_menu)
+        self.upgrade_menu = UpgradeMenu(self._apply_upgrade)
 
     async def run(self) -> None:
         try:
@@ -75,6 +78,13 @@ class Game:
             elif event.type == pygame.KEYDOWN:
                 if event.key == pygame.K_F3:
                     self.debug_visible = not self.debug_visible
+                elif self.state.current is GameState.UPGRADE_SELECT:
+                    if event.key in (pygame.K_1, pygame.K_KP1):
+                        self.upgrade_menu.select(0)
+                    elif event.key in (pygame.K_2, pygame.K_KP2):
+                        self.upgrade_menu.select(1)
+                    elif event.key in (pygame.K_3, pygame.K_KP3):
+                        self.upgrade_menu.select(2)
                 elif event.key == pygame.K_ESCAPE:
                     if self.state.current in (GameState.PLAYING, GameState.PAUSED):
                         self.state.toggle_pause()
@@ -85,6 +95,8 @@ class Game:
                     self.pause_menu.handle_click(mouse_position)
                 elif self.state.current is GameState.GAME_OVER:
                     self.game_over_menu.handle_click(mouse_position)
+                elif self.state.current is GameState.UPGRADE_SELECT:
+                    self.upgrade_menu.handle_click(mouse_position)
 
     def update(self, dt: float) -> None:
         mouse_position = pygame.Vector2(self.window_to_logical(pygame.mouse.get_pos()))
@@ -99,11 +111,15 @@ class Game:
                 self.combat.update(dt, self.input.firing(), self.player)
                 if not self.player.alive:
                     self.death_timer = 0.0
+                elif self.combat.progression.pending_level_ups > 0:
+                    self._enter_upgrade_select()
             else:
                 self.death_timer += dt
                 self.combat.update_post_death(dt, self.player)
                 if self.death_timer >= PLAYER_DEATH_DELAY:
                     self._enter_game_over()
+        elif self.state.current is GameState.UPGRADE_SELECT:
+            self.upgrade_menu.update(dt, mouse_position)
         elif self.state.current is GameState.PAUSED:
             self.pause_menu.update(dt, mouse_position)
         elif self.state.current is GameState.GAME_OVER:
@@ -124,9 +140,28 @@ class Game:
                 self.combat.score.score,
                 self.combat.score.kills,
             )
-            if self.state.current is GameState.PLAYING or self.state.current is GameState.PAUSED:
+            if self.state.current in (GameState.PLAYING, GameState.PAUSED, GameState.UPGRADE_SELECT):
                 self.hud.draw_hp_bar(self.logical_surface, self.player.hp, self.player.max_hp, (self.arena.left, 78))
-            if self.state.current is GameState.GAME_OVER:
+            if self.state.current in (GameState.PLAYING, GameState.PAUSED):
+                self.hud.draw_xp_bar(
+                    self.logical_surface,
+                    self.combat.progression.level,
+                    self.combat.progression.xp,
+                    self.combat.progression.xp_to_next,
+                    (self.arena.left, 110),
+                )
+            if self.state.current is GameState.UPGRADE_SELECT:
+                self.upgrade_menu.draw(self.logical_surface)
+                # Keep the HUD readable above the dim overlay.
+                self.hud.draw_hp_bar(self.logical_surface, self.player.hp, self.player.max_hp, (self.arena.left, 78))
+                self.hud.draw_xp_bar(
+                    self.logical_surface,
+                    self.combat.progression.level,
+                    self.combat.progression.xp,
+                    self.combat.progression.xp_to_next,
+                    (self.arena.left, 110),
+                )
+            elif self.state.current is GameState.GAME_OVER:
                 self.game_over_menu.draw(
                     self.logical_surface,
                     self.final_score,
@@ -215,6 +250,19 @@ class Game:
         self.final_kills = self.combat.score.kills
         self.final_damage = round(self.player.damage_taken)
         self.state.change(GameState.GAME_OVER)
+
+    def _enter_upgrade_select(self) -> None:
+        options = self.combat.progression.roll_options(3)
+        self.upgrade_menu.open(options, self.combat.progression.pending_level_ups)
+        self.state.change(GameState.UPGRADE_SELECT)
+
+    def _apply_upgrade(self, upgrade_type: UpgradeType) -> None:
+        self.combat.progression.choose(upgrade_type)
+        if self.combat.progression.pending_level_ups > 0:
+            options = self.combat.progression.roll_options(3)
+            self.upgrade_menu.open(options, self.combat.progression.pending_level_ups)
+        else:
+            self.state.change(GameState.PLAYING)
 
     def reset_combat(self) -> None:
         self.combat.reset()

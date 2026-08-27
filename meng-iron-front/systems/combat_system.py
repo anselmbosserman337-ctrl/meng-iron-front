@@ -1,5 +1,7 @@
 """Player combat coordinator extended with the Stage 3 enemy pipeline."""
 
+import random
+
 import pygame
 
 from effects.muzzle_flash import MuzzleFlashPool
@@ -11,6 +13,8 @@ from game.settings import (
     FIRE_SHAKE_DURATION,
     FIRE_SHAKE_STRENGTH,
     HEAVY_DEATH_SHAKE,
+    HEAVY_DROP_CHANCE,
+    HEAVY_XP,
     MUZZLE_FLASH_DURATION,
     MUZZLE_FLASH_POOL_SIZE,
     PLAYER_DEATH_SHAKE_DURATION,
@@ -24,21 +28,34 @@ from game.settings import (
     PLAYER_PROJECTILE_SPEED,
     PLAYER_WEAPON_FIRE_RATE,
     PROJECTILE_POOL_SIZE,
+    PICKUP_POOL_SIZE,
     SCOUT_DEATH_SHAKE,
+    SCOUT_DROP_CHANCE,
+    SCOUT_XP,
     STRIKER_DEATH_SHAKE,
+    STRIKER_DROP_CHANCE,
+    STRIKER_XP,
 )
 from systems.camera import Camera
 from systems.collision_system import CollisionSystem
 from systems.enemy_manager import EnemyManager
+from systems.pickup_system import PickupPool
 from systems.projectile_pool import ProjectilePool
+from systems.progression import ProgressionSystem
 from systems.score_system import ScoreSystem
 from systems.weapon import Weapon
 
 
 class CombatSystem:
-    def __init__(self, projectile_bounds: pygame.Rect, arena: pygame.Rect | None = None) -> None:
+    def __init__(
+        self,
+        projectile_bounds: pygame.Rect,
+        arena: pygame.Rect | None = None,
+        player: Player | None = None,
+    ) -> None:
         self.projectile_bounds = projectile_bounds.copy()
         self.arena = arena.copy() if arena is not None else projectile_bounds.copy()
+        self.player = player
         self.projectiles = ProjectilePool(PROJECTILE_POOL_SIZE)
         self.weapon = Weapon(
             PLAYER_WEAPON_FIRE_RATE,
@@ -54,9 +71,15 @@ class CombatSystem:
         self.collisions = CollisionSystem()
         self.score = ScoreSystem()
         self.feedback = CombatFeedback()
+        self.progression = ProgressionSystem(player) if player is not None else ProgressionSystem(Player(self.arena.center))
+        if self.player is None:
+            self.player = self.progression.player
+        self.weapon.loadout = self.progression.loadout
+        self.pickups = PickupPool(PICKUP_POOL_SIZE)
         self.enemy_shots_fired = 0
         self.contact_events_last_frame = 0
         self.player_hits_last_frame = 0
+        self.xp_collected_last_frame = 0
         self._death_triggered = False
 
     def update(self, dt: float, trigger_active: bool, player: Player) -> bool:
@@ -98,6 +121,12 @@ class CombatSystem:
                     EnemyType.HEAVY: HEAVY_DEATH_SHAKE,
                 }[event.enemy_type]
                 self.camera.add_shake(shake_strength, ENEMY_DEATH_SHAKE_DURATION)
+                self._spawn_pickup(event.position, event.enemy_type)
+
+        self.xp_collected_last_frame = self.pickups.update(dt, self.player, self.arena)
+        if self.xp_collected_last_frame > 0:
+            self.feedback.spawn_pickup(self.player.position)
+            self.progression.add_xp(self.xp_collected_last_frame)
 
         self._resolve_player_defense(dt, player)
 
@@ -105,6 +134,15 @@ class CombatSystem:
         self.feedback.update(dt)
         self.camera.update(dt)
         return fired
+
+    def _spawn_pickup(self, position: pygame.Vector2, enemy_type: EnemyType) -> None:
+        drop_chance, xp_value = {
+            EnemyType.SCOUT: (SCOUT_DROP_CHANCE, SCOUT_XP),
+            EnemyType.STRIKER: (STRIKER_DROP_CHANCE, STRIKER_XP),
+            EnemyType.HEAVY: (HEAVY_DROP_CHANCE, HEAVY_XP),
+        }[enemy_type]
+        if random.random() <= drop_chance:  # noqa: S311 - cosmetic drop roll, not security
+            self.pickups.acquire(position, xp_value)
 
     def _resolve_player_defense(self, dt: float, player: Player) -> None:
         enemy_hits = self.collisions.resolve_enemy_projectiles(self.projectiles.projectiles, player)
@@ -142,6 +180,7 @@ class CombatSystem:
 
     def draw(self, surface: pygame.Surface) -> None:
         self.projectiles.draw(surface)
+        self.pickups.draw(surface)
         self.muzzle_flashes.draw(surface)
         self.feedback.draw(surface)
 
@@ -154,7 +193,11 @@ class CombatSystem:
         self.collisions.reset()
         self.score.reset()
         self.feedback.reset()
+        self.progression.reset()
+        self.weapon.loadout = self.progression.loadout
+        self.pickups.reset()
         self.enemy_shots_fired = 0
         self.contact_events_last_frame = 0
         self.player_hits_last_frame = 0
+        self.xp_collected_last_frame = 0
         self._death_triggered = False

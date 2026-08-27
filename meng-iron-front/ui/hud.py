@@ -13,6 +13,8 @@ from game.settings import (
     COLOR_PRIMARY,
     COLOR_STICKER_WHITE,
     COLOR_TEXT,
+    COLOR_XP_BACKGROUND,
+    COLOR_XP_FILL,
 )
 
 
@@ -57,6 +59,28 @@ class Hud:
             (255, 138, 158),
             [(cx - size, cy), (cx + size, cy), (cx, cy + size + 1)],
         )
+
+    def draw_xp_bar(
+        self,
+        surface: pygame.Surface,
+        level: int,
+        xp: float,
+        xp_to_next: float,
+        top_left: tuple[int, int],
+    ) -> None:
+        x, y = top_left
+        width = 244
+        height = 14
+        ratio = max(0.0, min(1.0, xp / xp_to_next)) if xp_to_next else 0.0
+        panel = pygame.Rect(x, y, width, height)
+        pygame.draw.rect(surface, COLOR_XP_BACKGROUND, panel, border_radius=7)
+        pygame.draw.rect(surface, COLOR_STICKER_WHITE, panel, 2, border_radius=7)
+        fill = panel.inflate(-4, -4)
+        fill.width = round((width - 8) * ratio)
+        if fill.width > 0:
+            pygame.draw.rect(surface, COLOR_XP_FILL, fill, border_radius=5)
+        label = self.small_font.render(f"LV {level}", True, COLOR_TEXT)
+        surface.blit(label, (x, y - 19))
 
     def draw_debug(
         self,
