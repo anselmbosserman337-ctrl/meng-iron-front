@@ -83,6 +83,11 @@ class Player:
             self.alive = False
         return True
 
+    def heal(self, amount: float) -> None:
+        if not self.alive:
+            return
+        self.hp = min(self.max_hp, self.hp + max(0.0, amount))
+
     @property
     def invulnerable(self) -> bool:
         return self.invulnerability_timer > 0

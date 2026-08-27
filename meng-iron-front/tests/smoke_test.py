@@ -29,6 +29,7 @@ def run_checks() -> None:
 
     game.main_menu.handle_click(pygame.Vector2(640, 420))
     assert game.state.current is GameState.PLAYING
+    game.level_manager.skip()  # Stage 6 adds an intro freeze; skip it so ESCAPE pauses.
     game.render()
     arena_frame = pygame.image.tobytes(game.logical_surface, "RGB")
     assert menu_frame != arena_frame

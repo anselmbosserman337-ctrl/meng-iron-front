@@ -9,3 +9,4 @@ class GameState(Enum):
     PAUSED = auto()
     GAME_OVER = auto()
     UPGRADE_SELECT = auto()
+    MISSION_COMPLETE = auto()

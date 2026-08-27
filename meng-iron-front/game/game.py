@@ -22,10 +22,13 @@ from game.settings import (
 from game.state_manager import StateManager
 from input.input_manager import InputManager
 from systems.combat_system import CombatSystem
+from systems.level_manager import LevelManager, LevelState
+from systems.paper_garden import PaperGarden
 from systems.progression import UpgradeType
 from ui.game_over_menu import GameOverMenu
 from ui.hud import Hud
 from ui.main_menu import MainMenu
+from ui.mission_ui import MissionComplete, MissionIntro
 from ui.pause_menu import PauseMenu
 from ui.upgrade_menu import UpgradeMenu
 
@@ -50,12 +53,19 @@ class Game:
         self.player = Player(self.arena.center)
         self.projectile_bounds = self.arena.inflate(PROJECTILE_BOUNDS_PADDING * 2, PROJECTILE_BOUNDS_PADDING * 2)
         self.combat = CombatSystem(self.projectile_bounds, self.arena, self.player)
+        self.level_manager = LevelManager(self.combat, self.arena)
+        self.paper_garden = PaperGarden(SCREEN_WIDTH, SCREEN_HEIGHT, self.arena)
         self.hud = Hud()
         self.particles = AmbientParticles()
         self.main_menu = MainMenu(self.start_mission, self.shutdown)
         self.pause_menu = PauseMenu(self.resume_mission, self.return_to_menu)
         self.game_over_menu = GameOverMenu(self.start_mission, self.return_to_menu)
         self.upgrade_menu = UpgradeMenu(self._apply_upgrade)
+        self.mission_complete_screen = MissionComplete(self.start_mission, self.return_to_menu)
+        self.level_time = 0.0
+        self.upgrades_collected = 0
+        self.final_level = 1
+        self.final_upgrades = 0
 
     async def run(self) -> None:
         try:
@@ -78,6 +88,8 @@ class Game:
             elif event.type == pygame.KEYDOWN:
                 if event.key == pygame.K_F3:
                     self.debug_visible = not self.debug_visible
+                elif self.state.current is GameState.PLAYING and self.level_manager.state in (LevelState.INTRO, LevelState.BOSS_WARNING):
+                    self.level_manager.skip()
                 elif self.state.current is GameState.UPGRADE_SELECT:
                     if event.key in (pygame.K_1, pygame.K_KP1):
                         self.upgrade_menu.select(0)
@@ -97,6 +109,10 @@ class Game:
                     self.game_over_menu.handle_click(mouse_position)
                 elif self.state.current is GameState.UPGRADE_SELECT:
                     self.upgrade_menu.handle_click(mouse_position)
+                elif self.state.current is GameState.MISSION_COMPLETE:
+                    self.mission_complete_screen.handle_click(mouse_position)
+                elif self.state.current is GameState.PLAYING and self.level_manager.state in (LevelState.INTRO, LevelState.BOSS_WARNING):
+                    self.level_manager.skip()
 
     def update(self, dt: float) -> None:
         mouse_position = pygame.Vector2(self.window_to_logical(pygame.mouse.get_pos()))
@@ -106,18 +122,31 @@ class Game:
         if self.state.current is GameState.MAIN_MENU:
             self.main_menu.update(dt, mouse_position)
         elif self.state.current is GameState.PLAYING:
-            if self.player.alive:
-                self.player.update(dt, self.input.movement_vector(), self.input.mouse_position, self.arena)
-                self.combat.update(dt, self.input.firing(), self.player)
-                if not self.player.alive:
-                    self.death_timer = 0.0
-                elif self.combat.progression.pending_level_ups > 0:
-                    self._enter_upgrade_select()
+            if self.level_manager.state is LevelState.INTRO:
+                # Mission card shown; gameplay (player + combat) frozen.
+                self.level_manager.update(dt, self.player)
+            elif self.level_manager.state is LevelState.LEVEL_COMPLETE:
+                pass
             else:
-                self.death_timer += dt
-                self.combat.update_post_death(dt, self.player)
-                if self.death_timer >= PLAYER_DEATH_DELAY:
-                    self._enter_game_over()
+                if self.player.alive:
+                    self.player.update(dt, self.input.movement_vector(), self.input.mouse_position, self.arena)
+                    self.combat.update(dt, self.input.firing(), self.player)
+                    if self.level_manager.combat_active:
+                        self.level_time += dt
+                    if not self.player.alive:
+                        self.death_timer = 0.0
+                    elif self.combat.progression.pending_level_ups > 0:
+                        self._enter_upgrade_select()
+                        return
+                else:
+                    self.death_timer += dt
+                    self.combat.update_post_death(dt, self.player)
+                    if self.death_timer >= PLAYER_DEATH_DELAY:
+                        self._enter_game_over()
+                        return
+                self.level_manager.update(dt, self.player)
+                if self.level_manager.level_complete and self.state.current is GameState.PLAYING:
+                    self._enter_mission_complete()
         elif self.state.current is GameState.UPGRADE_SELECT:
             self.upgrade_menu.update(dt, mouse_position)
         elif self.state.current is GameState.PAUSED:
@@ -130,6 +159,25 @@ class Game:
         if self.state.current is GameState.MAIN_MENU:
             self.particles.draw(self.logical_surface)
             self.main_menu.draw(self.logical_surface)
+        elif self.state.current is GameState.MISSION_COMPLETE:
+            self.draw_arena_world()
+            camera_offset = self.combat.camera.offset
+            self.logical_surface.blit(self.world_surface, (round(camera_offset.x), round(camera_offset.y)))
+            self.hud.draw_arena_labels(
+                self.logical_surface,
+                self.arena,
+                self.combat.score.score,
+                self.combat.score.kills,
+            )
+            self.mission_complete_screen.draw(
+                self.logical_surface,
+                self.final_score,
+                self.final_kills,
+                self._format_time(self.level_time),
+                self.final_damage,
+                self.final_level,
+                self.final_upgrades,
+            )
         else:
             self.draw_arena_world()
             camera_offset = self.combat.camera.offset
@@ -140,9 +188,11 @@ class Game:
                 self.combat.score.score,
                 self.combat.score.kills,
             )
-            if self.state.current in (GameState.PLAYING, GameState.PAUSED, GameState.UPGRADE_SELECT):
+            hud_visible = self.state.current in (GameState.PLAYING, GameState.PAUSED, GameState.UPGRADE_SELECT)
+            intro_active = self.level_manager.state is LevelState.INTRO
+            if hud_visible and not intro_active:
                 self.hud.draw_hp_bar(self.logical_surface, self.player.hp, self.player.max_hp, (self.arena.left, 78))
-            if self.state.current in (GameState.PLAYING, GameState.PAUSED):
+            if self.state.current in (GameState.PLAYING, GameState.PAUSED) and not intro_active:
                 self.hud.draw_xp_bar(
                     self.logical_surface,
                     self.combat.progression.level,
@@ -150,6 +200,22 @@ class Game:
                     self.combat.progression.xp_to_next,
                     (self.arena.left, 110),
                 )
+                if self.level_manager.state in (LevelState.WAVE_ACTIVE, LevelState.WAVE_CLEAR):
+                    self.hud.draw_wave_info(
+                        self.logical_surface,
+                        self.level_manager.wave_number,
+                        self.level_manager.total_waves,
+                        self.level_manager.wave_subtitle,
+                        self.level_manager.enemies_left,
+                        (self.arena.right, 78),
+                    )
+                if self.level_manager.boss_active:
+                    self.hud.draw_boss_hp_bar(
+                        self.logical_surface,
+                        "THE ERASER KING",
+                        self.level_manager.boss_hp_ratio,
+                        (self.arena.centerx, 150),
+                    )
             if self.state.current is GameState.UPGRADE_SELECT:
                 self.upgrade_menu.draw(self.logical_surface)
                 # Keep the HUD readable above the dim overlay.
@@ -168,6 +234,8 @@ class Game:
                     self.final_kills,
                     self.final_damage,
                 )
+            elif self.state.current is GameState.PLAYING and self.level_manager.state is LevelState.INTRO:
+                MissionIntro.draw(self.logical_surface, 0.0)
             elif self.debug_visible:
                 enemy_counts = self.combat.enemies.counts()
                 active_enemy_projectiles = sum(
@@ -194,6 +262,9 @@ class Game:
                     round(self.player.damage_taken),
                     self.combat.contact_events_last_frame,
                 )
+            if self.state.current in (GameState.PLAYING, GameState.PAUSED):
+                if self.level_manager.banner.active:
+                    self.level_manager.banner.draw(self.logical_surface)
             if self.state.current is GameState.PAUSED:
                 self.pause_menu.draw(self.logical_surface)
 
@@ -201,13 +272,7 @@ class Game:
 
     def draw_arena_world(self) -> None:
         self.world_surface.fill(COLOR_BG)
-        pygame.draw.rect(self.world_surface, (8, 13, 25), self.arena)
-        for x_pos in range(self.arena.left, self.arena.right, 48):
-            pygame.draw.line(self.world_surface, COLOR_GRID, (x_pos, self.arena.top), (x_pos, self.arena.bottom))
-        for y_pos in range(self.arena.top, self.arena.bottom, 48):
-            pygame.draw.line(self.world_surface, COLOR_GRID, (self.arena.left, y_pos), (self.arena.right, y_pos))
-        pygame.draw.rect(self.world_surface, (76, 89, 129), self.arena, 10)
-        pygame.draw.rect(self.world_surface, COLOR_PRIMARY, self.arena, 2)
+        self.world_surface.blit(self.paper_garden.surface, (0, 0))
         self.combat.draw_enemies(self.world_surface)
         self.player.draw(self.world_surface)
         self.combat.draw(self.world_surface)
@@ -234,6 +299,9 @@ class Game:
     def start_mission(self) -> None:
         self.player.reset(self.arena.center)
         self.reset_combat()
+        self.level_manager.start()
+        self.level_time = 0.0
+        self.upgrades_collected = 0
         self.death_timer = 0.0
         self.state.change(GameState.PLAYING)
 
@@ -242,7 +310,9 @@ class Game:
 
     def return_to_menu(self) -> None:
         self.reset_combat()
+        self.level_manager.reset()
         self.death_timer = 0.0
+        self.level_time = 0.0
         self.state.change(GameState.MAIN_MENU)
 
     def _enter_game_over(self) -> None:
@@ -258,11 +328,27 @@ class Game:
 
     def _apply_upgrade(self, upgrade_type: UpgradeType) -> None:
         self.combat.progression.choose(upgrade_type)
+        self.upgrades_collected += 1
         if self.combat.progression.pending_level_ups > 0:
             options = self.combat.progression.roll_options(3)
             self.upgrade_menu.open(options, self.combat.progression.pending_level_ups)
         else:
             self.state.change(GameState.PLAYING)
+
+    def _enter_mission_complete(self) -> None:
+        self.final_score = self.combat.score.score
+        self.final_kills = self.combat.score.kills
+        self.final_damage = round(self.player.damage_taken)
+        self.final_level = self.combat.progression.level
+        self.final_upgrades = self.upgrades_collected
+        self.state.change(GameState.MISSION_COMPLETE)
+
+    @staticmethod
+    def _format_time(seconds: float) -> str:
+        total = int(seconds)
+        minutes = total // 60
+        secs = total % 60
+        return f"{minutes:02d}:{secs:02d}"
 
     def reset_combat(self) -> None:
         self.combat.reset()

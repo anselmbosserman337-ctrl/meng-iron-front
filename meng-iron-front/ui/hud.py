@@ -4,6 +4,7 @@ import pygame
 
 from entities.enemy import EnemyType
 from game.settings import (
+    COLOR_CORAL,
     COLOR_GRID,
     COLOR_HP_BACKGROUND,
     COLOR_HP_FILL,
@@ -24,12 +25,50 @@ class Hud:
         self.small_font = pygame.font.Font(None, 19)
 
     def draw_arena_labels(self, surface: pygame.Surface, arena: pygame.Rect, score: int = 0, kills: int = 0) -> None:
-        label = self.font.render("PROTOTYPE ARENA", True, COLOR_TEXT)
-        pilot = self.small_font.render("PILOT: MENG // SECTOR 00", True, COLOR_PRIMARY)
+        label = self.font.render("PAPER GARDEN", True, COLOR_TEXT)
+        pilot = self.small_font.render("MENG // MISSION 01", True, COLOR_PRIMARY)
         score_text = self.font.render(f"SCORE {score:05d}   KILLS {kills:02d}", True, COLOR_TEXT)
         surface.blit(label, (arena.left, 42))
         surface.blit(pilot, (arena.right - pilot.get_width(), 47))
         surface.blit(score_text, score_text.get_rect(midtop=(arena.centerx, 42)))
+
+    def draw_wave_info(
+        self,
+        surface: pygame.Surface,
+        wave_number: int,
+        total_waves: int,
+        wave_subtitle: str,
+        enemies_left: int,
+        top_right: tuple[int, int],
+    ) -> None:
+        x, y = top_right
+        wave_text = self.font.render(f"WAVE {wave_number} / {total_waves}", True, COLOR_TEXT)
+        surface.blit(wave_text, (x - wave_text.get_width(), y))
+        sub_text = self.small_font.render(wave_subtitle, True, COLOR_CORAL)
+        surface.blit(sub_text, (x - sub_text.get_width(), y + 30))
+        left_text = self.small_font.render(f"ENEMIES LEFT  {enemies_left:02d}", True, COLOR_MUTED)
+        surface.blit(left_text, (x - left_text.get_width(), y + 56))
+
+    def draw_boss_hp_bar(
+        self,
+        surface: pygame.Surface,
+        boss_name: str,
+        hp_ratio: float,
+        top_center: tuple[int, int],
+    ) -> None:
+        cx, y = top_center
+        width = 560
+        height = 26
+        panel = pygame.Rect(int(cx - width / 2), y, width, height)
+        pygame.draw.rect(surface, COLOR_HP_BACKGROUND, panel, border_radius=13)
+        pygame.draw.rect(surface, COLOR_STICKER_WHITE, panel, 3, border_radius=13)
+        ratio = max(0.0, min(1.0, hp_ratio))
+        fill = panel.inflate(-6, -6)
+        fill.width = round((width - 12) * ratio)
+        if fill.width > 0:
+            pygame.draw.rect(surface, COLOR_CORAL, fill, border_radius=9)
+        name = self.small_font.render(boss_name, True, COLOR_INK_BROWN)
+        surface.blit(name, name.get_rect(midbottom=(cx, y - 6)))
 
     def draw_hp_bar(self, surface: pygame.Surface, hp: float, max_hp: float, top_left: tuple[int, int]) -> None:
         x, y = top_left

@@ -60,6 +60,7 @@ def run_checks() -> None:
 
     game = Game()
     game.start_mission()
+    game.level_manager.skip()  # Stage 6 adds an intro freeze; skip it for the weapon check.
     with (
         patch.object(game, "window_to_logical", return_value=(1000.0, game.player.position.y)),
         patch.object(game.input, "movement_vector", return_value=pygame.Vector2()),

@@ -239,6 +239,7 @@ def run_checks() -> None:
     # 26: A pending level-up transitions the game into UPGRADE_SELECT and freezes play.
     select_game = Game()
     select_game.start_mission()
+    select_game.level_manager.skip()  # Stage 6 adds an intro freeze; skip it for the level-up check.
     select_game.combat.progression.add_xp(select_game.combat.progression.xp_to_next + 5)
     assert select_game.combat.progression.pending_level_ups >= 1
     frames = 0

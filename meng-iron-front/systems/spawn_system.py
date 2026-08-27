@@ -78,3 +78,19 @@ class SpawnSystem:
             if position.distance_squared_to(player_position) >= ENEMY_SAFE_SPAWN_DISTANCE**2:
                 return position
         return None
+
+    def safe_edge_position(
+        self,
+        enemy_type: EnemyType,
+        player_position: pygame.Vector2,
+        arena: pygame.Rect,
+    ) -> pygame.Vector2:
+        """Public safe-spawn helper reused by the data-driven wave manager."""
+        position = self._safe_edge_position(enemy_type, player_position, arena)
+        if position is None:
+            radius = ENEMY_CONFIGS[enemy_type].radius
+            return pygame.Vector2(
+                arena.left + radius + 6,
+                arena.top + arena.height * (0.25 + 0.5 * self.random.random()),
+            )
+        return position

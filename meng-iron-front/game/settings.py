@@ -170,5 +170,61 @@ COLOR_CORAL: Final = (255, 145, 120)
 COLOR_HEART: Final = (255, 138, 158)
 COLOR_CREAM: Final = (255, 250, 235)
 
+# --- Stage 6: Paper Garden complete level ---
+# Level / wave pacing (seconds)
+INTRO_DURATION: Final = 2.2
+WAVE_CLEAR_DURATION: Final = 3.0
+BOSS_WARNING_DURATION: Final = 2.0
+BOSS_DEATH_DURATION: Final = 1.6
+MID_LEVEL_HEAL_PCT: Final = 0.25
+
+# Paper Garden palette
+COLOR_PAPER: Final = (255, 250, 233)
+COLOR_PAPER_EDGE: Final = (244, 236, 214)
+COLOR_PAPER_GRID: Final = (214, 213, 196)
+COLOR_PAPER_GRID_PINK: Final = (236, 196, 205)
+COLOR_PAPER_MARGIN: Final = (236, 230, 214)
+COLOR_TAPE: Final = (255, 224, 150)
+COLOR_TAPE_BLUE: Final = (173, 216, 255)
+COLOR_DOODLE_FLOWER: Final = (255, 183, 197)
+COLOR_DOODLE_FLOWER_CENTER: Final = (255, 224, 130)
+COLOR_DOODLE_LEAF: Final = (150, 210, 160)
+COLOR_STAR_DRAW: Final = (255, 214, 120)
+COLOR_PENCIL_BODY: Final = (255, 196, 120)
+COLOR_PENCIL_TIP: Final = (120, 100, 86)
+
+# Boss — THE ERASER KING
+# Spec suggested 800-1500 as a starting point, but measured post-upgrade player
+# DPS (55 base, ~76 with 1-2 damage/fire upgrades, ~177 with Double Shot) makes
+# that a <15s melt. Tuned to ~4000 so a typical (non-Double-Shot) player faces a
+# ~45-73s fight per the Stage 6 "45-90s, not 5s" target (see completion report).
+BOSS_HP: Final = 4000.0
+BOSS_RADIUS: Final = 60
+BOSS_SPEED: Final = 52.0
+BOSS_CONTACT_DAMAGE: Final = 26.0
+BOSS_TRIPLE_DAMAGE: Final = 11.0
+BOSS_TRIPLE_SPEED: Final = 430.0
+BOSS_TRIPLE_RADIUS: Final = 8
+BOSS_TRIPLE_LIFETIME: Final = 2.4
+BOSS_STAR_DAMAGE: Final = 9.0
+BOSS_STAR_SPEED: Final = 260.0
+BOSS_STAR_RADIUS: Final = 7
+BOSS_STAR_LIFETIME: Final = 3.0
+BOSS_STAR_COUNT: Final = 8
+BOSS_HEAVY_DAMAGE: Final = 34.0
+BOSS_HEAVY_SPEED: Final = 240.0
+BOSS_HEAVY_RADIUS: Final = 18
+BOSS_HEAVY_LIFETIME: Final = 3.5
+BOSS_HEAVY_WINDUP: Final = 0.8
+BOSS_ATTACK_INTERVAL: Final = 2.4
+BOSS_PHASE2_THRESHOLD: Final = 0.5
+BOSS_PHASE2_INTERVAL_MULT: Final = 0.85
+BOSS_ENTRANCE_TARGET_OFFSET: Final = 70
+BOSS_SCORE: Final = 5000
+
+# Mission Complete screen palette
+COLOR_MISSION_BANNER: Final = (255, 145, 120)
+COLOR_MISSION_PAPER: Final = (255, 248, 232)
+
 ARENA_MARGIN: Final = 48
 ARENA_RECT: Final = (ARENA_MARGIN, 100, SCREEN_WIDTH - ARENA_MARGIN * 2, SCREEN_HEIGHT - 148)

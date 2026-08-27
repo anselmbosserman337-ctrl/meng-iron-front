@@ -6,9 +6,11 @@ import pygame
 
 from effects.muzzle_flash import MuzzleFlashPool
 from effects.combat_feedback import CombatFeedback
+from entities.boss import BossEnemy
 from entities.enemy import EnemyType
 from entities.player import Player
 from game.settings import (
+    BOSS_SCORE,
     ENEMY_DEATH_SHAKE_DURATION,
     FIRE_SHAKE_DURATION,
     FIRE_SHAKE_STRENGTH,
@@ -81,6 +83,7 @@ class CombatSystem:
         self.player_hits_last_frame = 0
         self.xp_collected_last_frame = 0
         self._death_triggered = False
+        self.boss = None
 
     def update(self, dt: float, trigger_active: bool, player: Player) -> bool:
         self.weapon.update(dt)
@@ -102,10 +105,11 @@ class CombatSystem:
             player.position,
             player.radius,
             self.arena,
-            True,
+            False,  # Stage 6: wave manager (LevelManager) owns spawning, not the prototype auto-spawner.
             self.projectiles,
             player.alive,
         )
+        self._update_boss(dt, player)
         events = self.collisions.resolve_player_projectiles(
             self.projectiles.projectiles,
             self.enemies.pool.enemies,
@@ -122,6 +126,8 @@ class CombatSystem:
                 }[event.enemy_type]
                 self.camera.add_shake(shake_strength, ENEMY_DEATH_SHAKE_DURATION)
                 self._spawn_pickup(event.position, event.enemy_type)
+
+        self._resolve_boss_collisions(dt, player)
 
         self.xp_collected_last_frame = self.pickups.update(dt, self.player, self.arena)
         if self.xp_collected_last_frame > 0:
@@ -143,6 +149,56 @@ class CombatSystem:
         }[enemy_type]
         if random.random() <= drop_chance:  # noqa: S311 - cosmetic drop roll, not security
             self.pickups.acquire(position, xp_value)
+
+    # --- Stage 6: wave / boss API ---------------------------------------------
+    def spawn_enemy(self, enemy_type: EnemyType, position: pygame.Vector2):
+        """Spawn an enemy at a fixed position (driven by the LevelManager)."""
+        return self.enemies.spawn(enemy_type, position)
+
+    def spawn_boss(self, arena: pygame.Rect) -> None:
+        """Spawn THE ERASER KING and register it for collision / draw."""
+        self.boss = BossEnemy()
+        self.boss.spawn(arena)
+
+    def clear_boss(self) -> None:
+        self.boss = None
+
+    def _update_boss(self, dt: float, player: Player) -> None:
+        if self.boss is None or not self.boss.active:
+            return
+        self.boss.update(dt, player.position, self.arena, self.projectiles)
+
+    def _resolve_boss_collisions(self, dt: float, player: Player) -> None:
+        boss = self.boss
+        if boss is None or not boss.active or boss.state != "ACTIVE":
+            return
+        for projectile in self.projectiles.projectiles:
+            if not projectile.active or projectile.owner != "PLAYER":
+                continue
+            combined = projectile.radius + boss.radius
+            if projectile.position.distance_squared_to(boss.position) > combined * combined:
+                continue
+            projectile.deactivate()
+            self.feedback.spawn_hit(projectile.position, projectile.damage)
+            if boss.take_damage(projectile.damage):
+                self._on_boss_defeated(boss)
+        if player.alive:
+            combined = boss.radius + player.radius
+            if boss.position.distance_squared_to(player.position) <= combined * combined:
+                if player.take_damage(boss.contact_damage):
+                    self.feedback.spawn_hit(player.position, boss.contact_damage)
+                    self.camera.add_shake(PLAYER_HIT_SHAKE_STRENGTH, PLAYER_HIT_SHAKE_DURATION)
+
+    def _on_boss_defeated(self, boss: BossEnemy) -> None:
+        self.score.register_kill(BOSS_SCORE)
+        self.camera.add_shake(5.0, 0.6)
+        radius = boss.radius
+        for _ in range(9):
+            offset = pygame.Vector2(random.uniform(-1, 1), random.uniform(-1, 1)) * radius
+            self.feedback.spawn_explosion_at(boss.position + offset, max(18, radius // 2))
+        for _ in range(12):
+            offset = pygame.Vector2(random.uniform(-1, 1), random.uniform(-1, 1)) * radius * 1.4
+            self.feedback.spawn_pickup(boss.position + offset)
 
     def _resolve_player_defense(self, dt: float, player: Player) -> None:
         enemy_hits = self.collisions.resolve_enemy_projectiles(self.projectiles.projectiles, player)
@@ -181,6 +237,8 @@ class CombatSystem:
     def draw(self, surface: pygame.Surface) -> None:
         self.projectiles.draw(surface)
         self.pickups.draw(surface)
+        if self.boss is not None:
+            self.boss.draw(surface)
         self.muzzle_flashes.draw(surface)
         self.feedback.draw(surface)
 
@@ -196,6 +254,7 @@ class CombatSystem:
         self.progression.reset()
         self.weapon.loadout = self.progression.loadout
         self.pickups.reset()
+        self.clear_boss()
         self.enemy_shots_fired = 0
         self.contact_events_last_frame = 0
         self.player_hits_last_frame = 0
