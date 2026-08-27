@@ -25,6 +25,7 @@ from game.settings import (
     WAVE_CLEAR_DURATION,
 )
 from systems.spawn_system import SpawnSystem
+from systems.audio_manager import sfx
 from ui.mission_ui import Banner
 
 
@@ -215,6 +216,7 @@ class LevelManager:
         self.state = LevelState.WAVE_ACTIVE
         config = self.waves[index]
         self.banner.show(config.name, config.subtitle, 2.0)
+        sfx("wave_start")
 
     def _enter_wave_clear(self, player) -> None:
         # Mid-level recovery after Wave 2 (index 1): a light HEART STICKER heal.
@@ -228,6 +230,7 @@ class LevelManager:
         self.state = LevelState.BOSS_WARNING
         self.state_timer = BOSS_WARNING_DURATION
         self.banner.show("WARNING!", "A BIG MESS IS COMING...", 2.0)
+        sfx("boss_warning")
 
     def _enter_boss(self) -> None:
         self.combat.spawn_boss(self.arena)

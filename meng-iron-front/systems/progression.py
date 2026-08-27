@@ -26,6 +26,8 @@ from game.settings import (
     UPG_PROJECTILE_SPEED_MAX_STACKS,
     UPG_PROJECTILE_SPEED_PCT,
 )
+from systems.audio_manager import sfx
+
 
 
 class UpgradeType(Enum):
@@ -144,6 +146,8 @@ class ProgressionSystem:
             self.pending_level_ups += 1
             self.xp_to_next = self._threshold(self.level)
             leveled = True
+        if leveled:
+            sfx("level_up")
         return leveled
 
     def available_upgrades(self) -> list[UpgradeDef]:

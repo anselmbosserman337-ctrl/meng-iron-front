@@ -38,6 +38,7 @@ from game.settings import (
     STRIKER_DROP_CHANCE,
     STRIKER_XP,
 )
+from systems.audio_manager import sfx
 from systems.camera import Camera
 from systems.collision_system import CollisionSystem
 from systems.enemy_manager import EnemyManager
@@ -99,7 +100,9 @@ class CombatSystem:
             player.apply_recoil()
             self.muzzle_flashes.spawn(muzzle_position, turret_direction, MUZZLE_FLASH_DURATION)
             self.camera.add_shake(FIRE_SHAKE_STRENGTH, FIRE_SHAKE_DURATION)
+            sfx("player_fire")
         self.projectiles.update(dt, self.projectile_bounds)
+        shots_before = self.enemy_shots_fired
         self.enemy_shots_fired += self.enemies.update(
             dt,
             player.position,
@@ -109,6 +112,8 @@ class CombatSystem:
             self.projectiles,
             player.alive,
         )
+        if self.enemy_shots_fired > shots_before:
+            sfx("enemy_fire")
         self._update_boss(dt, player)
         events = self.collisions.resolve_player_projectiles(
             self.projectiles.projectiles,
@@ -119,6 +124,7 @@ class CombatSystem:
             if event.killed:
                 self.score.register_kill(event.score_value)
                 self.feedback.spawn_explosion(event.position, event.enemy_type, event.radius)
+                sfx("explosion")
                 shake_strength = {
                     EnemyType.SCOUT: SCOUT_DEATH_SHAKE,
                     EnemyType.STRIKER: STRIKER_DEATH_SHAKE,
@@ -133,6 +139,7 @@ class CombatSystem:
         if self.xp_collected_last_frame > 0:
             self.feedback.spawn_pickup(self.player.position)
             self.progression.add_xp(self.xp_collected_last_frame)
+            sfx("pickup")
 
         self._resolve_player_defense(dt, player)
 
@@ -191,6 +198,7 @@ class CombatSystem:
 
     def _on_boss_defeated(self, boss: BossEnemy) -> None:
         self.score.register_kill(BOSS_SCORE)
+        sfx("boss_defeated")
         self.camera.add_shake(5.0, 0.6)
         radius = boss.radius
         for _ in range(9):
@@ -203,6 +211,8 @@ class CombatSystem:
     def _resolve_player_defense(self, dt: float, player: Player) -> None:
         enemy_hits = self.collisions.resolve_enemy_projectiles(self.projectiles.projectiles, player)
         self.player_hits_last_frame = len(enemy_hits)
+        if enemy_hits:
+            sfx("hit")
         for hit in enemy_hits:
             self.feedback.spawn_hit(hit.position, hit.damage)
             self.camera.add_shake(PLAYER_HIT_SHAKE_STRENGTH, PLAYER_HIT_SHAKE_DURATION)

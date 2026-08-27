@@ -6,7 +6,11 @@ import pygame
 
 from game.settings import (
     COLOR_ACCENT,
-    COLOR_PRIMARY,
+    COLOR_PLAYER_ACCENT,
+    COLOR_PLAYER_BODY,
+    COLOR_PLAYER_BODY_DARK,
+    COLOR_PLAYER_OUTLINE,
+    COLOR_PLAYER_STAR,
     PLAYER_HIT_FLASH_DURATION,
     PLAYER_INVULN_DURATION,
     PLAYER_MAX_HP,
@@ -116,21 +120,21 @@ class Player:
         if self.invulnerable:
             self._draw_invuln_glow(surface)
         body = self._rotated_points(center, [(-28, -20), (28, -20), (33, 0), (28, 20), (-28, 20), (-33, 0)], self.body_angle)
-        pygame.draw.polygon(surface, (20, 27, 53), body)
-        pygame.draw.polygon(surface, COLOR_PRIMARY, body, 3)
+        pygame.draw.polygon(surface, COLOR_PLAYER_BODY, body)
+        pygame.draw.polygon(surface, COLOR_PLAYER_OUTLINE, body, 3)
 
         forward = pygame.Vector2(1, 0).rotate(self.body_angle)
         side = forward.rotate(90)
         for offset in (-20, 20):
             track_center = center + side * offset
-            pygame.draw.line(surface, (91, 104, 145), track_center - forward * 22, track_center + forward * 22, 7)
+            pygame.draw.line(surface, COLOR_PLAYER_BODY_DARK, track_center - forward * 22, track_center + forward * 22, 7)
 
         barrel_direction = self.turret_direction()
         barrel_end = center + barrel_direction * (42 - self.recoil)
-        pygame.draw.line(surface, (184, 193, 255), center, barrel_end, 9)
-        pygame.draw.circle(surface, COLOR_ACCENT, center, 17)
-        pygame.draw.circle(surface, (210, 215, 255), center, 17, 2)
-        pygame.draw.circle(surface, (236, 240, 255), barrel_end + barrel_direction, 5)
+        pygame.draw.line(surface, COLOR_PLAYER_ACCENT, center, barrel_end, 9)
+        pygame.draw.circle(surface, COLOR_PLAYER_BODY, center, 17)
+        pygame.draw.circle(surface, COLOR_PLAYER_OUTLINE, center, 17, 2)
+        pygame.draw.circle(surface, COLOR_PLAYER_STAR, barrel_end + barrel_direction, 5)
 
         if self.hit_flash_timer > 0:
             progress = self.hit_flash_timer / PLAYER_HIT_FLASH_DURATION

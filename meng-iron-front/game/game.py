@@ -14,13 +14,20 @@ from game.settings import (
     COLOR_PRIMARY,
     FPS,
     PLAYER_DEATH_DELAY,
+    PORTRAIT_ASPECT_THRESHOLD,
     PROJECTILE_BOUNDS_PADDING,
     SCREEN_HEIGHT,
     SCREEN_WIDTH,
     TITLE,
+    TOUCH_FIRE_BUTTON,
+    TOUCH_FIRE_RADIUS,
+    TOUCH_PAUSE_BUTTON,
+    TOUCH_PAUSE_RADIUS,
 )
 from game.state_manager import StateManager
 from input.input_manager import InputManager
+from input.touch_manager import TouchManager
+from systems.audio_manager import sfx
 from systems.combat_system import CombatSystem
 from systems.level_manager import LevelManager, LevelState
 from systems.paper_garden import PaperGarden
@@ -49,6 +56,7 @@ class Game:
         self.final_damage = 0
         self.state = StateManager()
         self.input = InputManager()
+        self.touch = TouchManager(self.input)
         self.arena = pygame.Rect(ARENA_RECT)
         self.player = Player(self.arena.center)
         self.projectile_bounds = self.arena.inflate(PROJECTILE_BOUNDS_PADDING * 2, PROJECTILE_BOUNDS_PADDING * 2)
@@ -62,6 +70,7 @@ class Game:
         self.game_over_menu = GameOverMenu(self.start_mission, self.return_to_menu)
         self.upgrade_menu = UpgradeMenu(self._apply_upgrade)
         self.mission_complete_screen = MissionComplete(self.start_mission, self.return_to_menu)
+        self.touch_font = pygame.font.Font(None, 28)
         self.level_time = 0.0
         self.upgrades_collected = 0
         self.final_level = 1
@@ -101,6 +110,14 @@ class Game:
                     if self.state.current in (GameState.PLAYING, GameState.PAUSED):
                         self.state.toggle_pause()
             elif event.type == pygame.MOUSEBUTTONDOWN and event.button == 1:
+                if self.state.current in (
+                    GameState.MAIN_MENU,
+                    GameState.PAUSED,
+                    GameState.GAME_OVER,
+                    GameState.UPGRADE_SELECT,
+                    GameState.MISSION_COMPLETE,
+                ):
+                    sfx("ui_click")
                 if self.state.current is GameState.MAIN_MENU:
                     self.main_menu.handle_click(mouse_position)
                 elif self.state.current is GameState.PAUSED:
@@ -113,6 +130,43 @@ class Game:
                     self.mission_complete_screen.handle_click(mouse_position)
                 elif self.state.current is GameState.PLAYING and self.level_manager.state in (LevelState.INTRO, LevelState.BOSS_WARNING):
                     self.level_manager.skip()
+            elif event.type == pygame.FINGERDOWN:
+                pos = self._finger_to_logical(event)
+                self.input.touch_active = True
+                if self.state.current is GameState.PLAYING and self.level_manager.state not in (LevelState.INTRO, LevelState.BOSS_WARNING):
+                    if (pos[0] - TOUCH_PAUSE_BUTTON[0]) ** 2 + (pos[1] - TOUCH_PAUSE_BUTTON[1]) ** 2 <= TOUCH_PAUSE_RADIUS ** 2:
+                        self.state.toggle_pause()
+                        continue
+                if self.state.current is GameState.PLAYING and self.level_manager.state in (LevelState.INTRO, LevelState.BOSS_WARNING):
+                    self.level_manager.skip()
+                elif self.state.current in (
+                    GameState.MAIN_MENU,
+                    GameState.PAUSED,
+                    GameState.GAME_OVER,
+                    GameState.UPGRADE_SELECT,
+                    GameState.MISSION_COMPLETE,
+                ):
+                    sfx("ui_click")
+                    if self.state.current is GameState.MAIN_MENU:
+                        self.main_menu.handle_click(pos)
+                    elif self.state.current is GameState.PAUSED:
+                        self.pause_menu.handle_click(pos)
+                    elif self.state.current is GameState.GAME_OVER:
+                        self.game_over_menu.handle_click(pos)
+                    elif self.state.current is GameState.UPGRADE_SELECT:
+                        self.upgrade_menu.handle_click(pos)
+                    elif self.state.current is GameState.MISSION_COMPLETE:
+                        self.mission_complete_screen.handle_click(pos)
+                else:
+                    self.touch.on_down(event.finger_id, pos)
+            elif event.type == pygame.FINGERMOTION:
+                self.touch.on_motion(event.finger_id, self._finger_to_logical(event))
+            elif event.type == pygame.FINGERUP:
+                self.touch.on_up(event.finger_id)
+
+    def _finger_to_logical(self, event) -> tuple[float, float]:
+        window_width, window_height = self.window.get_size()
+        return self.window_to_logical((event.x * window_width, event.y * window_height))
 
     def update(self, dt: float) -> None:
         mouse_position = pygame.Vector2(self.window_to_logical(pygame.mouse.get_pos()))
@@ -268,7 +322,62 @@ class Game:
             if self.state.current is GameState.PAUSED:
                 self.pause_menu.draw(self.logical_surface)
 
+        if self.input.touch_active and self.state.current in (GameState.PLAYING, GameState.PAUSED):
+            self._draw_touch_ui(self.logical_surface)
+        self._draw_portrait_hint(self.logical_surface)
+
         self.present_scaled()
+
+    def _draw_touch_ui(self, surface: pygame.Surface) -> None:
+        from game.settings import (
+            COLOR_FIRE_BTN,
+            COLOR_FIRE_BTN_CORE,
+            COLOR_PAUSE_BTN,
+            TOUCH_JOYSTICK_RADIUS,
+        )
+
+        # left virtual joystick
+        if self.touch.joy_origin is not None:
+            origin = self.touch.joy_origin
+            knob = self.touch.joy_current or origin
+            pygame.draw.circle(surface, (255, 250, 235, 140), origin, TOUCH_JOYSTICK_RADIUS)
+            pygame.draw.circle(surface, (91, 65, 70), origin, TOUCH_JOYSTICK_RADIUS, 3)
+            pygame.draw.circle(surface, COLOR_PAUSE_BTN, knob, 34)
+            pygame.draw.circle(surface, (91, 65, 70), knob, 34, 3)
+        # right fire button
+        pygame.draw.circle(surface, COLOR_FIRE_BTN, TOUCH_FIRE_BUTTON, TOUCH_FIRE_RADIUS)
+        pygame.draw.circle(surface, (91, 65, 70), TOUCH_FIRE_BUTTON, TOUCH_FIRE_RADIUS, 3)
+        pygame.draw.circle(surface, COLOR_FIRE_BTN_CORE, TOUCH_FIRE_BUTTON, TOUCH_FIRE_RADIUS - 26)
+        fire_text = self.touch_font.render("FIRE", True, (91, 65, 70))
+        surface.blit(fire_text, fire_text.get_rect(center=TOUCH_FIRE_BUTTON))
+        # pause button (top-right)
+        px, py = TOUCH_PAUSE_BUTTON
+        pygame.draw.circle(surface, COLOR_PAUSE_BTN, (px, py), TOUCH_PAUSE_RADIUS)
+        pygame.draw.circle(surface, (91, 65, 70), (px, py), TOUCH_PAUSE_RADIUS, 3)
+        bar = 7
+        pygame.draw.rect(surface, (91, 65, 70), (px - 9, py - 12, bar, 24), border_radius=2)
+        pygame.draw.rect(surface, (91, 65, 70), (px + 2, py - 12, bar, 24), border_radius=2)
+
+    def _draw_portrait_hint(self, surface: pygame.Surface) -> None:
+        window_width, window_height = self.window.get_size()
+        if window_width <= 0 or window_height <= 0:
+            return
+        if window_height / window_width <= PORTRAIT_ASPECT_THRESHOLD:
+            return
+        overlay = pygame.Surface((SCREEN_WIDTH, SCREEN_HEIGHT), pygame.SRCALPHA)
+        overlay.fill((20, 16, 22, 210))
+        surface.blit(overlay, (0, 0))
+        title = pygame.font.Font(None, 60).render("ROTATE YOUR DEVICE", True, (255, 248, 232))
+        sub = pygame.font.Font(None, 30).render("Please play in landscape (横屏)", True, (255, 224, 150))
+        surface.blit(title, title.get_rect(center=(SCREEN_WIDTH // 2, SCREEN_HEIGHT // 2 - 20)))
+        surface.blit(sub, sub.get_rect(center=(SCREEN_WIDTH // 2, SCREEN_HEIGHT // 2 + 36)))
+        # simple rotate glyph
+        cx, cy = SCREEN_WIDTH // 2, SCREEN_HEIGHT // 2 - 120
+        pygame.draw.polygon(
+            surface,
+            (255, 224, 150),
+            [(cx, cy - 34), (cx + 30, cy + 10), (cx + 12, cy + 10), (cx + 12, cy + 34), (cx - 12, cy + 34), (cx - 12, cy + 10), (cx - 30, cy + 10)],
+        )
 
     def draw_arena_world(self) -> None:
         self.world_surface.fill(COLOR_BG)
@@ -303,6 +412,7 @@ class Game:
         self.level_time = 0.0
         self.upgrades_collected = 0
         self.death_timer = 0.0
+        self.touch.reset()
         self.state.change(GameState.PLAYING)
 
     def resume_mission(self) -> None:
@@ -313,9 +423,11 @@ class Game:
         self.level_manager.reset()
         self.death_timer = 0.0
         self.level_time = 0.0
+        self.touch.reset()
         self.state.change(GameState.MAIN_MENU)
 
     def _enter_game_over(self) -> None:
+        self.touch.reset()
         self.final_score = self.combat.score.score
         self.final_kills = self.combat.score.kills
         self.final_damage = round(self.player.damage_taken)
@@ -336,6 +448,8 @@ class Game:
             self.state.change(GameState.PLAYING)
 
     def _enter_mission_complete(self) -> None:
+        sfx("mission_complete")
+        self.touch.reset()
         self.final_score = self.combat.score.score
         self.final_kills = self.combat.score.kills
         self.final_damage = round(self.player.damage_taken)

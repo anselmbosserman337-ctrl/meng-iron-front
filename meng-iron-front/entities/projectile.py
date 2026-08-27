@@ -63,11 +63,16 @@ class Projectile:
         for index, trail_position in enumerate(self.trail):
             intensity = (index + 1) / max(1, trail_count)
             radius = max(1, int(self.radius * intensity * 0.75))
-            color = (int(42 + 54 * intensity), int(48 + 74 * intensity), int(110 + 135 * intensity))
+            color = (int(90 + 60 * intensity), int(70 + 50 * intensity), int(190 + 60 * intensity))
             pygame.draw.circle(surface, color, trail_position, radius)
-        pygame.draw.circle(surface, (72, 83, 210), self.position, self.radius + 5)
-        pygame.draw.circle(surface, (116, 102, 255), self.position, self.radius + 2)
-        pygame.draw.circle(surface, (225, 240, 255), self.position, self.radius)
+        pygame.draw.circle(surface, (120, 90, 230), self.position, self.radius + 5)
+        pygame.draw.circle(surface, (158, 122, 255), self.position, self.radius + 2)
+        pygame.draw.circle(surface, (228, 214, 255), self.position, self.radius)
+        # tiny 4-point sparkle (cheap, reads as "star energy")
+        spark = max(2, self.radius + 3)
+        cx, cy = int(self.position.x), int(self.position.y)
+        pygame.draw.line(surface, (255, 255, 255), (cx - spark, cy), (cx + spark, cy), 2)
+        pygame.draw.line(surface, (255, 255, 255), (cx, cy - spark), (cx, cy + spark), 2)
         pygame.draw.circle(surface, (255, 255, 255), self.position, max(1, self.radius // 2))
 
     def _draw_enemy(self, surface: pygame.Surface) -> None:

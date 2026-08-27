@@ -226,5 +226,54 @@ BOSS_SCORE: Final = 5000
 COLOR_MISSION_BANNER: Final = (255, 145, 120)
 COLOR_MISSION_PAPER: Final = (255, 248, 232)
 
+# --- Stage 7: scrapbook player + UI palette ---
+COLOR_PLAYER_BODY: Final = (150, 230, 200)        # mint green tank
+COLOR_PLAYER_BODY_DARK: Final = (112, 196, 168)
+COLOR_PLAYER_OUTLINE: Final = (255, 250, 235)    # white sticker edge
+COLOR_PLAYER_INK: Final = (91, 65, 70)           # ink-brown line work
+COLOR_PLAYER_ACCENT: Final = (120, 220, 180)
+COLOR_PLAYER_STAR: Final = (255, 224, 130)
+COLOR_BTN_PAPER: Final = (255, 248, 232)
+COLOR_BTN_PAPER_HOVER: Final = (255, 240, 214)
+COLOR_BTN_INK: Final = (91, 65, 70)
+COLOR_BTN_TAPE: Final = (255, 224, 150)
+COLOR_BTN_CORAL: Final = (255, 145, 120)
+COLOR_BTN_MINT: Final = (150, 230, 200)
+COLOR_FIRE_BTN: Final = (255, 145, 120)
+COLOR_FIRE_BTN_CORE: Final = (255, 248, 232)
+COLOR_PAUSE_BTN: Final = (255, 224, 150)
+
+# --- Stage 7: touch control geometry (logical 1280x720 space) ---
+TOUCH_JOYSTICK_RADIUS: Final = 70
+TOUCH_JOYSTICK_DEAD_ZONE: Final = 0.18
+TOUCH_JOYSTICK_MAX_RADIUS: Final = 130
+TOUCH_FIRE_BUTTON: Final = (SCREEN_WIDTH - 120, SCREEN_HEIGHT - 120)
+TOUCH_FIRE_RADIUS: Final = 74
+TOUCH_PAUSE_BUTTON: Final = (SCREEN_WIDTH - 70, 30)
+TOUCH_PAUSE_RADIUS: Final = 34
+# A touch beginning in the left 52% of the screen is treated as the move joystick.
+TOUCH_MOVE_ZONE_WIDTH: Final = int(SCREEN_WIDTH * 0.52)
+
+# --- Stage 7: audio ---
+AUDIO_SFX_VOLUME: Final = 0.55
+AUDIO_MUSIC_VOLUME: Final = 0.32
+AUDIO_ENABLED_DEFAULT: Final = True
+SFX_NAMES: Final = (
+    "ui_click",
+    "player_fire",
+    "enemy_fire",
+    "hit",
+    "explosion",
+    "pickup",
+    "level_up",
+    "wave_start",
+    "boss_warning",
+    "boss_defeated",
+    "mission_complete",
+)
+
+# --- Stage 7: responsive / orientation ---
+PORTRAIT_ASPECT_THRESHOLD: Final = 1.05  # height / width above this => portrait prompt
+
 ARENA_MARGIN: Final = 48
 ARENA_RECT: Final = (ARENA_MARGIN, 100, SCREEN_WIDTH - ARENA_MARGIN * 2, SCREEN_HEIGHT - 148)
