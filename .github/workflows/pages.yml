@@ -1,4 +1,4 @@
-name: Deploy MENG: Iron Front to GitHub Pages
+name: "Deploy MENG: Iron Front to GitHub Pages"
 
 on:
   push:
