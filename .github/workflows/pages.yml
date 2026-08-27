@@ -1,0 +1,67 @@
+name: Deploy MENG: Iron Front to GitHub Pages
+
+on:
+  push:
+    branches: [main]
+  workflow_dispatch:
+
+# Required for GitHub Pages deployment via Actions
+permissions:
+  contents: read
+  pages: write
+  id-token: write
+
+# Allow one concurrent deployment; do not cancel an in-progress run
+concurrency:
+  group: pages
+  cancel-in-progress: false
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Set up Python
+        uses: actions/setup-python@v5
+        with:
+          python-version: "3.11"
+
+      - name: Install build dependencies
+        run: |
+          python -m pip install --upgrade pip
+          pip install -r meng-iron-front/requirements.txt
+
+      - name: Build web bundle with pygbag
+        working-directory: meng-iron-front
+        # Uses the project's local template (no CDN fetch) and a local favicon,
+        # plus --disable-sound-format-error to avoid the pygame example WAV crash.
+        run: |
+          python -m pygbag \
+            --template deploy/default.tmpl \
+            --build \
+            --disable-sound-format-error \
+            --icon deploy/favicon.png \
+            --title "MENG: Iron Front" \
+            .
+
+      - name: Setup Pages
+        uses: actions/configure-pages@v5
+
+      - name: Upload Pages artifact
+        uses: actions/upload-pages-artifact@v3
+        with:
+          # Upload the contents of build/web so index.html lands at the site root.
+          path: meng-iron-front/build/web
+
+  deploy:
+    needs: build
+    runs-on: ubuntu-latest
+    environment:
+      name: github-pages
+      url: ${{ steps.deployment.outputs.page_url }}
+    steps:
+      - name: Deploy to GitHub Pages
+        id: deployment
+        uses: actions/deploy-pages@v4
